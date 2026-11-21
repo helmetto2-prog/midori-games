@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>5問だけのナンプレ！</title>
+<meta name="description" content="たった5問のナンプレ。レベル1・2・3・4、そして最後はウルトラ。スマホでそのまま遊べます。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="5問だけのナンプレ！">
+<meta property="og:description" content="レベル1・2・3・4、そして最後はウルトラ。ぜんぶ解けるかな？">
+<meta property="og:url" content="https://helmetto2-prog.github.io/midori-games/nanpure5/">
+<meta name="theme-color" content="#10231c">
+<!-- 5問だけのナンプレ！ v01（2026-11-21 まとん）。盤と操作は「まとんの難問ナンプレ」（tanpatsu-news/nanpure/）が元。
+     問題：レベル1〜4＝cload_tmp\ナンプレ5問\gen.mjs（種 20261121）で作り、解くのに要る技の段で測った物。ウルトラ＝難問ナンプレの「★ 本命」。
+     音楽：ファイルなし。WebAudio でその場で鳴らす、ゆっくりした和音（1つの和音が約10秒）。 -->
+<style>
+:root{
+  --bg:#f4f1e8; --ink:#1d2a26; --sub:#5b6b65; --line:#9aa8a2; --bold:#1d2a26;
+  --cell:#ffffff; --given:#1d2a26; --mine:#1a5fb4; --sel:#ffe08a; --peer:#eef3ea; --same:#cfe8d8;
+  --bad:#c62828; --badbg:#fde0dc; --btn:#ffffff; --btnline:#c9d2cd; --accent:#1f6f54; --accentink:#ffffff;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#141a18; --ink:#e8eee9; --sub:#9fb0a8; --line:#4b5a54; --bold:#cfdad4;
+    --cell:#1e2623; --given:#e8eee9; --mine:#8ab8ff; --sel:#6b5a14; --peer:#25302c; --same:#1f4a39;
+    --bad:#ff8a80; --badbg:#4a1f1c; --btn:#232c29; --btnline:#3a4742; --accent:#3aa37d; --accentink:#0d1512;
+  }
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;}
+body{padding:10px 10px calc(16px + env(safe-area-inset-bottom)); touch-action:manipulation;
+  -webkit-user-select:none; user-select:none;}
+main{max-width:520px; margin:0 auto}
+button{font-family:inherit}
+button:active{transform:translateY(1px); filter:brightness(.95)}
+
+/* ===== タイトル（ほかのゲームと同じ型：英字の小見出し・ふちどりの大きなロゴ・ひとこと・光るスタート） ===== */
+#title{position:fixed; inset:0; z-index:5; overflow:auto; color:#eaf6ef; text-align:center;
+  background:radial-gradient(ellipse at 50% 18%,#1f5a45 0%,#122c24 46%,#070f0c 100%);
+  padding:calc(18px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));}
+#title::before{content:""; position:fixed; inset:0; pointer-events:none; opacity:.5;
+  background:
+    repeating-linear-gradient(0deg,rgba(190,255,220,.05) 0 1px,transparent 1px 46px),
+    repeating-linear-gradient(90deg,rgba(190,255,220,.05) 0 1px,transparent 1px 46px);}
+#title > *{position:relative}
+#title .in{max-width:480px; margin:0 auto}
+.teng{font-size:min(13px,3.2vw); font-weight:900; letter-spacing:.5em; color:#bff0d6; margin-top:6px; text-shadow:0 2px 4px #000}
+.tlogo{font-weight:900; line-height:1.18; margin:8px 0 6px; font-size:min(66px,14.6vw); letter-spacing:.02em; animation:tIn .9s cubic-bezier(.2,1.5,.4,1) both}
+.tlogo .sm{font-size:.6em}
+.lg{position:relative; display:inline-block; white-space:nowrap}
+.lg::before{content:attr(data-t); position:absolute; left:0; top:0; color:#06140f; -webkit-text-fill-color:#06140f; -webkit-text-stroke:.2em #06140f;
+  filter:drop-shadow(0 0 .22em rgba(120,255,190,.85)) drop-shadow(0 .08em .1em #000)}
+.lg::after{content:attr(data-t); position:absolute; left:0; top:0; color:#fff; -webkit-text-fill-color:#fff; -webkit-text-stroke:.07em #fff}
+.lgt{position:relative; z-index:1; background:linear-gradient(180deg,#fffde6 0%,#ffe680 40%,#7fe0a8 78%,#2f9a6c 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent}
+.tsay{font-size:min(16px,4vw); font-weight:700; color:#d5f3e2; margin:6px 0 14px; text-shadow:0 2px 4px #000}
+#tgo{display:block; width:min(100%,360px); margin:0 auto 14px; padding:15px 10px; font-size:21px; font-weight:900; border-radius:999px;
+  border:3px solid #fff6d0; background:linear-gradient(180deg,#ffe07a,#f0a02c); color:#3a2400;
+  box-shadow:0 5px 0 #7c4a00,0 10px 22px rgba(0,0,0,.5); animation:tGlow 2.4s ease-in-out infinite}
+.lvs{display:grid; gap:8px; margin:0 auto 12px; max-width:420px}
+.lv{display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:10px 14px; border-radius:14px; color:#eaf6ef;
+  background:rgba(8,22,17,.78); border:1.5px solid rgba(160,230,195,.45)}
+.lv i{flex:none; width:42px; height:42px; border-radius:11px; display:flex; align-items:center; justify-content:center; font-style:normal;
+  font-size:19px; font-weight:900; background:#1f6f54; color:#fff}
+.lv b{display:block; font-size:16px; font-weight:900}
+.lv small{display:block; font-size:12px; color:#a9cdbb; margin-top:1px}
+.lv em{margin-left:auto; font-style:normal; font-size:12.5px; font-weight:700; color:#ffe9a8; text-align:right; flex:none}
+.lv.done i{background:#e0a82c; color:#3a2400}
+.lv.lock{opacity:.5}
+.lv.ul{border-color:#ff9ad5}
+.lv.ul i{background:linear-gradient(135deg,#c2298a,#6a1b9a)}
+.trow{display:flex; gap:8px; justify-content:center; margin-top:4px}
+.trow button{padding:10px 16px; font-size:14px; font-weight:700; border-radius:999px; color:#d6f0e3; background:rgba(8,22,17,.78); border:1.5px solid rgba(160,230,195,.45)}
+.tfoot{margin-top:14px; font-size:11px; color:#8fb3a1}
+@keyframes tIn{from{opacity:0; transform:translateY(-22px) scale(1.16)} to{opacity:1; transform:none}}
+@keyframes tGlow{50%{box-shadow:0 5px 0 #7c4a00,0 10px 34px rgba(255,205,90,.9),0 0 0 8px rgba(255,235,160,.2)}}
+
+/* ===== 盤 ===== */
+.top{display:flex; align-items:center; gap:8px; margin:2px 0 8px}
+.top h1{flex:1; font-size:18px; margin:0; text-align:center; letter-spacing:.04em}
+.top button{padding:8px 10px; font-size:13px; font-weight:700; border-radius:9px; border:1.5px solid var(--btnline); background:var(--btn); color:var(--ink)}
+.bar{display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--sub); margin:0 2px 6px}
+.bar b{color:var(--ink); font-variant-numeric:tabular-nums; font-size:15px}
+#board{display:grid; grid-template-columns:repeat(9,1fr); width:100%; aspect-ratio:1/1;
+  border:2.5px solid var(--bold); background:var(--bold); border-radius:4px; overflow:hidden}
+.c{position:relative; background:var(--cell); border-right:1px solid var(--line); border-bottom:1px solid var(--line);
+  display:flex; align-items:center; justify-content:center; font-size:clamp(20px,6.4vw,32px); line-height:1;
+  color:var(--mine); cursor:pointer; min-width:0; min-height:0}
+.c.g{color:var(--given); font-weight:700}
+.c.r3{border-bottom:2.5px solid var(--bold)} .c.c3{border-right:2.5px solid var(--bold)}
+.c.r9{border-bottom:none} .c.c9{border-right:none}
+.c.peer{background:var(--peer)} .c.same{background:var(--same)} .c.sel{background:var(--sel)}
+.c.bad{color:var(--bad); background:var(--badbg)} .c.bad.sel{background:var(--sel)}
+.c.wrong{color:var(--bad); text-decoration:line-through; text-decoration-thickness:2px}
+.n{position:absolute; inset:1px; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr);
+  font-size:clamp(8px,2.5vw,12px); color:var(--sub); font-weight:400}
+.n span{display:flex; align-items:center; justify-content:center}
+.n span.hl{color:var(--ink); font-weight:700; background:var(--same); border-radius:3px}
+.pad{display:grid; grid-template-columns:repeat(9,1fr); gap:4px; margin-top:10px}
+.pad button{position:relative; padding:0; height:52px; font-size:24px; border-radius:9px; border:1.5px solid var(--btnline);
+  background:var(--btn); color:var(--ink); font-weight:700}
+.pad button i{position:absolute; right:3px; bottom:2px; font-size:10px; font-style:normal; font-weight:400; color:var(--sub)}
+.pad button.done{opacity:.35}
+.tools{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:8px}
+.tools button,.sub button,.dlg button{padding:11px 2px; font-size:14px; border-radius:9px; border:1.5px solid var(--btnline);
+  background:var(--btn); color:var(--ink); font-weight:700}
+#memo.on{background:var(--accent); color:var(--accentink); border-color:var(--accent)}
+.sub{display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-top:6px}
+.sub button{font-weight:400; font-size:13px}
+#msg{min-height:22px; margin:8px 2px 0; font-size:14px; text-align:center; color:var(--sub)}
+#msg.ok{color:var(--accent); font-weight:700} #msg.ng{color:var(--bad); font-weight:700}
+details{margin-top:14px; font-size:13px; color:var(--sub); line-height:1.7}
+details summary{color:var(--ink); font-weight:700; padding:6px 0}
+details ul{margin:4px 0; padding-left:1.2em}
+footer{margin-top:14px; text-align:center; font-size:11px; color:var(--sub)}
+.ov{position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; padding:20px; z-index:9}
+.ov.show{display:flex}
+.dlg{background:var(--cell); color:var(--ink); border-radius:14px; padding:20px 18px; max-width:340px; width:100%; text-align:center}
+.dlg h2{margin:0 0 8px; font-size:20px} .dlg p{margin:0 0 14px; font-size:14px; line-height:1.7; white-space:pre-line}
+.dlg .row{display:flex; gap:8px} .dlg .row button{flex:1}
+.dlg .go{background:var(--accent); color:var(--accentink); border-color:var(--accent)}
+</style>
+</head>
+<body>
+
+<div id="title"><div class="in">
+  <div class="teng">ONLY 5 SUDOKU</div>
+  <div class="tlogo"><span class="lg sm" data-t="5問だけの"><span class="lgt">5問だけの</span></span><br><span class="lg" data-t="ナンプレ！"><span class="lgt">ナンプレ！</span></span></div>
+  <div class="tsay">レベル1・2・3・4、そして最後は…ウルトラ。</div>
+  <button id="tgo">▶ はじめる</button>
+  <div class="lvs" id="lvs"></div>
+  <div class="trow"><button id="tsnd">♪ 音楽：入</button><button id="thelp">？ あそびかた</button></div>
+  <div class="tfoot">ずんだゲームズ　v01</div>
+</div></div>
+
+<main>
+  <div class="top"><button id="back">◀ タイトル</button><h1 id="lvname"></h1><button id="snd">♪ 入</button></div>
+  <div class="bar"><span id="info"></span><span>時間 <b id="time">0:00</b></span></div>
+  <div id="board"></div>
+  <div class="pad" id="pad"></div>
+  <div class="tools">
+    <button id="memo">メモ：切</button>
+    <button id="erase">消す</button>
+    <button id="undo">1つ戻す</button>
+    <button id="check">まちがい<br>さがし</button>
+  </div>
+  <div class="sub">
+    <button id="auto">候補を全部メモに入れる</button>
+    <button id="reset">最初からやり直す</button>
+  </div>
+  <div id="msg"></div>
+  <details>
+    <summary>遊び方</summary>
+    <ul>
+      <li>たて・よこ・太枠（3×3）のそれぞれに、1〜9 を1つずつ入れます。</li>
+      <li>マスを押してから、下の数字を押します。同じ数字をもう一度押すと消えます。</li>
+      <li>「メモ」を入れにすると、小さい数字（候補）を書けます。数字を入れると、同じ列・太枠のメモからその数字が自動で消えます。</li>
+      <li>ルールに合わない数字（同じ列や太枠で重なった数字）は赤くなります。</li>
+      <li>「まちがいさがし」は、答えとちがう数字に線を引きます。自力で解きたい時は押さないでください。</li>
+      <li>1問解くと、次のレベルが開きます。途中の様子はこのスマホに自動で残ります。</li>
+    </ul>
+  </details>
+  <footer>5問だけのナンプレ！　2026年11月 まとん（自宅PC）作成</footer>
+</main>
+
+<div class="ov" id="ov"><div class="dlg">
+  <h2 id="dh"></h2><p id="dp"></p>
+  <div class="row"><button id="dno">やめる</button><button id="dyes" class="go">はい</button></div>
+</div></div>
+
+<script>
+(function(){
+'use strict';
+// ===== 5問（レベル1〜4は技の段がひとつずつ上がる。ウルトラは技だけでは解けず、仮に置いて先を読む） =====
+var PUZ = [
+  {id:'l1', name:'レベル1', mark:'1', sub:'ヒント30個', tip:'基本の埋め方だけで解ける',
+   q:'.....1649...2.8.5...1.4..7.......8.543.6.5.128.6.......4..2.5...1.5.7...6851.....'},
+  {id:'l2', name:'レベル2', mark:'2', sub:'ヒント27個', tip:'「この太枠ではこの列にしか入らない」を使う',
+   q:'..8.36.....9....4..5.9.4.8.1...9.6...8..2..1...6.4...8.6.3.9.2..7....8.....41.3..'},
+  {id:'l3', name:'レベル3', mark:'3', sub:'ヒント27個', tip:'候補の2つ組・3つ組を見つける',
+   q:'.6.87.1.3..4....67.....6....8..9.3..1...3...2..9.8..7....4.....24....7..6.7.29.5.'},
+  {id:'l4', name:'レベル4', mark:'4', sub:'ヒント28個', tip:'ナンプレ好きの腕だめし（X-Wing 級）',
+   q:'...7.8....16....7.7...1.5.3.3.17......59.61......24.5.3.2.9...5.7....34....8.1...'},
+  {id:'ul', name:'ウルトラ', mark:'★', sub:'ヒント24個', tip:'仕留めの1問。仮に置いて先を読む', ul:true,
+   q:'.7...34..13..6.9..4.6....1.31.....79..4.....6......3..7..58.....9.......6.....79.'}
+];
+var URL_ = 'https://helmetto2-prog.github.io/midori-games/nanpure5/';
+var KEY = 'nanpure5-v1-';
+
+// ---- 仲間のマス（同じ行・列・太枠）----
+var PEERS = [];
+for (var i=0;i<81;i++){
+  var r=Math.floor(i/9), c=i%9, s={}, br=r-r%3, bc=c-c%3;
+  for (var k=0;k<9;k++){ s[r*9+k]=1; s[k*9+c]=1; s[(br+Math.floor(k/3))*9+bc+k%3]=1; }
+  delete s[i];
+  PEERS.push(Object.keys(s).map(Number));
+}
+// ---- 答えを求める（答えが1つかも数える）----
+function solve(q){
+  var g=[], i;
+  for (i=0;i<81;i++) g.push(q[i]==='.'?0:+q[i]);
+  var found=null, count=0;
+  function cand(i){ var m=0x3FE, p=PEERS[i]; for (var k=0;k<p.length;k++) m&=~(1<<g[p[k]]); return m; }
+  function bits(m){ var n=0; while(m){ n+=m&1; m>>=1; } return n; }
+  function go(){
+    var best=-1, bm=0, bn=10;
+    for (var i=0;i<81;i++) if(!g[i]){ var m=cand(i), n=bits(m); if(n<bn){ bn=n; best=i; bm=m; if(n<2) break; } }
+    if (best<0){ count++; if(!found) found=g.slice(); return; }
+    if (bn===0) return;
+    for (var d=1; d<=9 && count<2; d++) if (bm&(1<<d)){ g[best]=d; go(); g[best]=0; }
+  }
+  go();
+  return {sol:found, count:count};
+}
+PUZ.forEach(function(p){ var r=solve(p.q); p.sol=r.sol; p.uniq=(r.count===1); });
+
+// ===== 音（ファイルなし・その場で鳴らす）。全体 0.20、音楽はその中でさらに小さく =====
+var AU={ac:null, master:null, bus:null, fx:null, on:true, tm:null, next:0, step:0};
+try{ AU.on = localStorage.getItem(KEY+'snd')!=='0'; }catch(e){}
+function midi(n){ return 440*Math.pow(2,(n-69)/12); }
+function auInit(){
+  if (AU.ac) return true;
+  var C=window.AudioContext||window.webkitAudioContext; if(!C) return false;
+  try{
+    var ac=AU.ac=new C();
+    AU.master=ac.createGain(); AU.master.gain.value=0.20; AU.master.connect(ac.destination);
+    AU.bus=ac.createGain(); AU.bus.gain.value=AU.on?0.9:0;
+    var lp=ac.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1500; lp.Q.value=0.3;
+    var dl=ac.createDelay(2); dl.delayTime.value=0.82; var fb=ac.createGain(); fb.gain.value=0.42; var wet=ac.createGain(); wet.gain.value=0.5;
+    AU.bus.connect(lp); lp.connect(AU.master); lp.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(AU.master);
+    AU.fx=ac.createGain(); AU.fx.gain.value=AU.on?1:0; AU.fx.connect(AU.master);
+  }catch(e){ AU.ac=null; return false; }
+  return true;
+}
+// ゆーっくりした和音：1つの和音が 9.6秒。ふわっと入って、次の和音と重なりながら消える
+var CHORDS=[[48,55,64,67,71],[45,52,60,64,67],[41,48,57,60,64],[43,50,59,62,69]];
+var CH_LEN=9.6;
+function pad(note, t, peak){
+  var ac=AU.ac, g=ac.createGain(); g.gain.setValueAtTime(0.0001,t);
+  g.gain.linearRampToValueAtTime(peak, t+3.4); g.gain.setValueAtTime(peak, t+CH_LEN-1.2); g.gain.linearRampToValueAtTime(0.0001, t+CH_LEN+3.6);
+  g.connect(AU.bus);
+  [['sine',0],['triangle',7]].forEach(function(w,k){ var o=ac.createOscillator(); o.type=w[0]; o.frequency.value=midi(note); o.detune.value=w[1];
+    var og=ac.createGain(); og.gain.value=k?0.35:1; o.connect(og); og.connect(g); o.start(t); o.stop(t+CH_LEN+3.8); });
+}
+function bell(note, t){
+  var ac=AU.ac, o=ac.createOscillator(), g=ac.createGain(); o.type='sine'; o.frequency.value=midi(note);
+  g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(0.11,t+0.08); g.gain.exponentialRampToValueAtTime(0.0008,t+4.2);
+  o.connect(g); g.connect(AU.bus); o.start(t); o.stop(t+4.4);
+}
+function sched(){
+  var ac=AU.ac; if(!ac || !AU.on) return;
+  while (AU.next < ac.currentTime+2.5){
+    var ch=CHORDS[AU.step%CHORDS.length], t=AU.next;
+    ch.forEach(function(n,k){ pad(n, t+k*0.35, k===0?0.085:0.05); });
+    for (var b=0;b<4;b++) if (Math.random()<0.62){ var n=ch[1+Math.floor(Math.random()*4)]+(Math.random()<0.5?12:24); bell(n, t+1.2+b*2.4+Math.random()*0.5); }
+    AU.next+=CH_LEN; AU.step++;
+  }
+}
+function musicStart(){
+  if (!auInit()) return;
+  var ac=AU.ac; try{ if(ac.state==='suspended') ac.resume(); }catch(e){}
+  if (!AU.on) return;
+  if (AU.next < ac.currentTime) AU.next=ac.currentTime+0.15;
+  if (!AU.tm) AU.tm=setInterval(sched, 600);
+  sched();
+}
+function sndSet(on){
+  AU.on=on; try{ localStorage.setItem(KEY+'snd', on?'1':'0'); }catch(e){}
+  if (AU.ac){ var t=AU.ac.currentTime; AU.bus.gain.cancelScheduledValues(t); AU.bus.gain.setTargetAtTime(on?0.9:0, t, 0.25); AU.fx.gain.setTargetAtTime(on?1:0, t, 0.05); }
+  if (on) musicStart();
+  sndDraw();
+}
+function sndDraw(){ $('tsnd').textContent='♪ 音楽：'+(AU.on?'入':'切'); $('snd').textContent='♪ '+(AU.on?'入':'切'); }
+function blip(f, d, v){ if(!AU.ac || !AU.on) return; var ac=AU.ac, t=ac.currentTime+0.01, o=ac.createOscillator(), g=ac.createGain(); o.type='sine'; o.frequency.value=f;
+  g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(v||0.18,t+0.012); g.gain.exponentialRampToValueAtTime(0.0008,t+(d||0.12)); o.connect(g); g.connect(AU.fx); o.start(t); o.stop(t+(d||0.12)+0.03); }
+function jingle(big){ if(!AU.ac || !AU.on) return; (big?[72,76,79,84,88,91]:[72,76,79,84]).forEach(function(n,k){ setTimeout(function(){ blip(midi(n), big?0.9:0.6, 0.2); }, k*(big?170:130)); }); }
+document.addEventListener('visibilitychange', function(){ if(!AU.ac) return; try{ if(document.hidden) AU.ac.suspend(); else if(AU.on) AU.ac.resume(); }catch(e){} });
+
+// ===== 状態 =====
+var cur=0, st=null, sel=-1, memo=false, timer=null, wrongShown=false, playing=false;
+function fresh(p){
+  var v=[], n=[];
+  for (var i=0;i<81;i++){ v.push(p.q[i]==='.'?0:+p.q[i]); n.push(0); }
+  return {v:v, n:n, t:0, done:false, hist:[]};
+}
+function load(p){
+  try{
+    var s=JSON.parse(localStorage.getItem(KEY+p.id));
+    if (s && s.v && s.v.length===81 && s.n && s.n.length===81){
+      for (var i=0;i<81;i++) if (p.q[i]!=='.' && s.v[i]!==+p.q[i]) return fresh(p);
+      s.hist = s.hist||[]; s.t = s.t||0; return s;
+    }
+  }catch(e){}
+  return fresh(p);
+}
+function save(){
+  if (!st) return;
+  try{
+    var s={v:st.v, n:st.n, t:st.t, done:st.done, hist:st.hist.slice(-200)};
+    localStorage.setItem(KEY+PUZ[cur].id, JSON.stringify(s));
+    localStorage.setItem(KEY+'cur', String(cur));
+  }catch(e){}
+}
+function given(i){ return PUZ[cur].q[i]!=='.'; }
+function fmt(t){ var h=Math.floor(t/3600), m=Math.floor(t%3600/60), s=t%60; return (h?h+':'+(m<10?'0':''):'')+m+':'+(s<10?'0':'')+s; }
+function fmtJ(t){ var h=Math.floor(t/3600), m=Math.floor(t%3600/60), s=t%60; return (h?h+'時間':'')+(m?m+'分':'')+s+'秒'; }
+function isDone(k){ return !!load(PUZ[k]).done; }
+// 一度でも解いた印（やり直しで盤を消しても、開いたレベルは閉じない）
+function cleared(k){ try{ if(localStorage.getItem(KEY+'clr-'+PUZ[k].id)==='1') return true; }catch(e){} return isDone(k); }
+function setCleared(k){ try{ localStorage.setItem(KEY+'clr-'+PUZ[k].id,'1'); }catch(e){} }
+function isOpen(k){ return k===0 || cleared(k-1); }
+
+// ===== タイトル =====
+var $=function(id){ return document.getElementById(id); };
+function titleDraw(){
+  var h='', firstOpen=-1, all=true, total=0;
+  PUZ.forEach(function(p,k){
+    var s=load(p), open=isOpen(k), going=!s.done && s.t>0;
+    if (!s.done) all=false; else total+=s.t;
+    if (open && !s.done && firstOpen<0) firstOpen=k;
+    h+='<button class="lv'+(s.done?' done':'')+(open?'':' lock')+(p.ul?' ul':'')+'" data-k="'+k+'"><i>'+(open?p.mark:'🔒')+'</i><div><b>'+p.name+'</b><small>'+
+      (open?p.sub+'・'+p.tip:(p.ul?'レベル4を解くと開く':'前のレベルを解くと開く'))+'</small></div><em>'+(s.done?'クリア<br>'+fmt(s.t):going?'とちゅう<br>'+fmt(s.t):'')+'</em></button>';
+  });
+  $('lvs').innerHTML=h;
+  $('tgo').textContent = all ? '🏆 全問クリア！ もう一度見る' : (firstOpen>0 || load(PUZ[0]).t>0 ? '▶ つづきから（'+PUZ[Math.max(0,firstOpen)].name+'）' : '▶ はじめる');
+  $('tgo').dataset.k = all ? 4 : Math.max(0,firstOpen);
+  document.querySelector('.tsay').textContent = all ? '5問ぜんぶクリア！ 合わせて '+fmtJ(total) : 'レベル1・2・3・4、そして最後は…ウルトラ。';
+  sndDraw();
+}
+function showTitle(){ save(); stopTimer(); playing=false; titleDraw(); $('title').style.display='block'; window.scrollTo(0,0); }
+$('lvs').addEventListener('click', function(e){
+  var t=e.target.closest('.lv'); if(!t) return; var k=+t.dataset.k; musicStart();
+  if (!isOpen(k)){ blip(180,0.15,0.12); return; }
+  blip(660,0.1); start(k);
+});
+$('tgo').addEventListener('click', function(){ musicStart(); blip(660,0.1); start(+this.dataset.k||0); });
+$('tsnd').addEventListener('click', function(){ auInit(); sndSet(!AU.on); });
+$('snd').addEventListener('click', function(){ auInit(); sndSet(!AU.on); });
+$('thelp').addEventListener('click', function(){
+  ask('あそびかた', 'たて・よこ・太枠に 1〜9 を1つずつ入れます。\n1問解くと、次のレベルが開きます。\nレベル4まではナンプレ好きなら解ける難しさ。\n最後のウルトラは、仕留めの1問です。', 'わかった', null, 'とじる');
+});
+$('back').addEventListener('click', showTitle);
+
+// ===== 盤 =====
+var board=$('board'), cells=[];
+for (var i=0;i<81;i++){
+  var d=document.createElement('div'), r=Math.floor(i/9), c=i%9;
+  d.className='c'+(r%3===2?' r3':'')+(c%3===2?' c3':'')+(r===8?' r9':'')+(c===8?' c9':'');
+  d.dataset.i=i; board.appendChild(d); cells.push(d);
+}
+board.addEventListener('click', function(e){
+  var t=e.target.closest('.c'); if(!t) return;
+  var i=+t.dataset.i; sel=(sel===i?-1:i); wrongShown=false; draw();
+});
+var padEl=$('pad'), padBtns=[];
+for (var d=1;d<=9;d++){
+  var b=document.createElement('button'); b.dataset.d=d; b.innerHTML=d+'<i></i>';
+  padEl.appendChild(b); padBtns.push(b);
+}
+padEl.addEventListener('click', function(e){ var t=e.target.closest('button'); if(t) put(+t.dataset.d); });
+
+function conflicts(){
+  var bad=[]; for (var i=0;i<81;i++) bad.push(false);
+  for (var i=0;i<81;i++) if(st.v[i]){ var p=PEERS[i]; for (var k=0;k<p.length;k++) if(st.v[p[k]]===st.v[i]){ bad[i]=true; break; } }
+  return bad;
+}
+function draw(){
+  var p=PUZ[cur], bad=conflicts(), sv=(sel>=0?st.v[sel]:0), peer={};
+  if (sel>=0) PEERS[sel].forEach(function(j){ peer[j]=1; });
+  var left=0, cnt=[0,0,0,0,0,0,0,0,0,0];
+  for (var i=0;i<81;i++){
+    var el=cells[i], v=st.v[i], cls=el.className.replace(/ (g|sel|peer|same|bad|wrong)\b/g,'');
+    if (given(i)) cls+=' g';
+    if (i===sel) cls+=' sel'; else if (sv && v===sv) cls+=' same'; else if (peer[i]) cls+=' peer';
+    if (v && bad[i]) cls+=' bad';
+    if (v && wrongShown && !given(i) && p.sol && v!==p.sol[i]) cls+=' wrong';
+    el.className=cls;
+    if (v){ el.textContent=v; cnt[v]++; }
+    else {
+      left++;
+      if (st.n[i]){
+        var h='<div class="n">';
+        for (var d=1;d<=9;d++) h+='<span'+(sv===d && (st.n[i]&(1<<d))?' class="hl"':'')+'>'+((st.n[i]&(1<<d))?d:'')+'</span>';
+        el.innerHTML=h+'</div>';
+      } else el.textContent='';
+    }
+  }
+  for (var d=1;d<=9;d++){
+    var rest=9-cnt[d];
+    padBtns[d-1].querySelector('i').textContent=rest>0?rest:'';
+    padBtns[d-1].className=rest<=0?'done':'';
+  }
+  $('lvname').textContent=(p.ul?'★ ':'')+p.name+'（'+(cur+1)+' / 5）';
+  $('info').textContent=p.sub+'・のこり '+left+' マス';
+  $('memo').textContent='メモ：'+(memo?'入':'切');
+  $('memo').className=memo?'on':'';
+  showTime();
+}
+function showTime(){ $('time').textContent=fmt(st.t); }
+function say(text, kind){ var m=$('msg'); m.textContent=text||''; m.className=kind||''; }
+
+// ===== 操作 =====
+function push(i){ st.hist.push([i, st.v[i], st.n.slice()]); if(st.hist.length>200) st.hist.shift(); }
+function put(d){
+  if (sel<0){ say('先にマスを押してください'); return; }
+  if (given(sel)){ say('はじめからある数字は変えられません'); return; }
+  if (st.done) return;
+  wrongShown=false; say('');
+  push(sel);
+  if (memo){
+    if (st.v[sel]) st.v[sel]=0;
+    st.n[sel]^=(1<<d); blip(520,0.06,0.1);
+  } else {
+    if (st.v[sel]===d) st.v[sel]=0;
+    else {
+      st.v[sel]=d; st.n[sel]=0;
+      PEERS[sel].forEach(function(j){ st.n[j]&=~(1<<d); });
+    }
+    blip(740,0.09,0.14);
+  }
+  after();
+}
+function after(){
+  draw(); save();
+  var full=true, i;
+  for (i=0;i<81;i++) if(!st.v[i]){ full=false; break; }
+  if (!full) return;
+  var p=PUZ[cur], ok=true;
+  for (i=0;i<81;i++) if(st.v[i]!==p.sol[i]){ ok=false; break; }
+  if (!ok){ say('全部うまりましたが、どこかがちがいます', 'ng'); return; }
+  st.done=true; save(); setCleared(cur); stopTimer(); sel=-1; draw();
+  say('できました！ かかった時間 '+fmtJ(st.t), 'ok');
+  if (cur<PUZ.length-1){
+    jingle(false);
+    var nx=PUZ[cur+1];
+    ask(p.name+' クリア！', 'かかった時間 '+fmtJ(st.t)+'\n'+(nx.ul?'いよいよ最後。仕留めの「ウルトラ」が開きました。':'次は '+nx.name+'（'+nx.sub+'）です。'),
+      nx.ul?'ウルトラに挑む':'次のレベルへ', function(){ start(cur+1); }, 'タイトルへ', showTitle);
+  } else {
+    jingle(true);
+    var total=0; PUZ.forEach(function(q){ total+=load(q).t; });
+    ask('🏆 全問クリア！', 'ウルトラを '+fmtJ(st.t)+' で仕留めました。\n5問合わせて '+fmtJ(total)+'。おみごと！', 'LINEで知らせる', function(){ share(total); }, 'タイトルへ', showTitle);
+  }
+}
+$('memo').addEventListener('click', function(){ memo=!memo; draw(); });
+$('erase').addEventListener('click', function(){
+  if (sel<0 || given(sel) || st.done) return;
+  if (!st.v[sel] && !st.n[sel]) return;
+  push(sel); st.v[sel]=0; st.n[sel]=0; wrongShown=false; say(''); draw(); save();
+});
+$('undo').addEventListener('click', function(){
+  if (st.done) return;
+  var h=st.hist.pop(); if(!h){ say('戻す物がありません'); return; }
+  st.v[h[0]]=h[1]; st.n=h[2]; sel=h[0]; wrongShown=false; say(''); draw(); save();
+});
+$('check').addEventListener('click', function(){
+  var p=PUZ[cur], n=0, filled=0;
+  for (var i=0;i<81;i++) if(st.v[i] && !given(i)){ filled++; if(st.v[i]!==p.sol[i]) n++; }
+  if (!filled){ say('まだ数字が入っていません'); return; }
+  wrongShown=true; draw();
+  if (n) say('答えとちがう数字が '+n+' 個あります（線を引いた数字）', 'ng');
+  else say('今のところ、まちがいはありません', 'ok');
+});
+$('auto').addEventListener('click', function(){
+  if (st.done) return;
+  ask('候補を全部メモに入れる', '空いているマス全部に、今入れられる数字をメモします。今のメモは書きかわります。', '入れる', function(){
+    st.hist.push([sel<0?0:sel, st.v[sel<0?0:sel], st.n.slice()]);
+    for (var i=0;i<81;i++){
+      if (st.v[i]){ st.n[i]=0; continue; }
+      var m=0x3FE; PEERS[i].forEach(function(j){ m&=~(1<<st.v[j]); });
+      st.n[i]=m;
+    }
+    draw(); save(); say('候補をメモに入れました');
+  });
+});
+$('reset').addEventListener('click', function(){
+  ask('最初からやり直す', 'この問題に入れた数字とメモ、時間を全部消します。よいですか？\n（解きおわった印も消えますが、開いたレベルはそのままです）', '消してやり直す', function(){
+    st=fresh(PUZ[cur]); sel=-1; wrongShown=false; say(''); draw(); save(); startTimer();
+  });
+});
+
+// ===== LINE で送る =====
+function share(total){
+  var text='「5問だけのナンプレ！」を全問クリア！ 5問合わせて '+fmtJ(total)+'。最後のウルトラ、解けるかな？\n'+URL_;
+  location.href='https://line.me/R/share?text='+encodeURIComponent(text);
+}
+
+// ===== 確かめの窓 =====
+var onYes=null, onNo=null;
+function ask(h, p, yes, fn, no, fnNo){ $('dh').textContent=h; $('dp').textContent=p; $('dyes').textContent=yes; $('dno').textContent=no||'やめる'; onYes=fn; onNo=fnNo||null; $('ov').className='ov show'; }
+$('dno').addEventListener('click', function(){ $('ov').className='ov'; if(onNo) onNo(); });
+$('dyes').addEventListener('click', function(){ $('ov').className='ov'; if(onYes) onYes(); });
+
+// ===== 時間 =====
+function stopTimer(){ if(timer){ clearInterval(timer); timer=null; } }
+function startTimer(){
+  stopTimer(); if (!st || st.done) return;
+  timer=setInterval(function(){
+    if (document.hidden || !playing) return;
+    st.t++; showTime(); if (st.t%10===0) save();
+  }, 1000);
+}
+document.addEventListener('visibilitychange', function(){ if(document.hidden) save(); });
+window.addEventListener('pagehide', save);
+
+// ===== キーボード（パソコン用）=====
+document.addEventListener('keydown', function(e){
+  if (!playing || $('ov').className!=='ov') return;
+  if (e.key>='1' && e.key<='9'){ put(+e.key); return; }
+  if (e.key==='Backspace' || e.key==='Delete' || e.key==='0'){ $('erase').click(); return; }
+  if (e.key==='m' || e.key==='M'){ $('memo').click(); return; }
+  var mv={ArrowUp:-9, ArrowDown:9, ArrowLeft:-1, ArrowRight:1}[e.key];
+  if (mv){ e.preventDefault(); if(sel<0) sel=0; else { var n=sel+mv; if(n>=0 && n<81 && !(Math.abs(mv)===1 && Math.floor(n/9)!==Math.floor(sel/9))) sel=n; } draw(); }
+});
+
+function start(k){
+  if (!isOpen(k)) k=0;
+  cur=k; st=load(PUZ[k]); sel=-1; wrongShown=false; memo=false; playing=true;
+  say(st.done ? 'この問題は解きおわっています（'+fmtJ(st.t)+'）' : PUZ[k].tip, st.done?'ok':'');
+  $('title').style.display='none'; window.scrollTo(0,0);
+  draw(); startTimer(); save();
+}
+var c0=0; try{ c0=+localStorage.getItem(KEY+'cur')||0; }catch(e){}
+cur=(c0>=0 && c0<PUZ.length)?c0:0; st=load(PUZ[cur]); draw();
+titleDraw();
+window.__n5={PUZ:PUZ, AU:AU, state:function(){return st;}, start:start, load:load};
+})();
+</script>
+</body>
+</html>
