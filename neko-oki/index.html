@@ -10,7 +10,7 @@
 <meta property="og:description" content="色の区画に、ねこを1匹ずつ。となりどうしはダメ（ななめも）。10レベル・50問、ぜんぶ置けるかな？">
 <meta property="og:url" content="https://helmetto2-prog.github.io/midori-games/neko-oki/">
 <meta name="theme-color" content="#2a1d3a">
-<!-- ねこ置きパズル v02（2026-12-21 まとん。v01 は 2026-12-02）。
+<!-- ねこ置きパズル v03（2026-12-21 まとん。v02 からの直し＝マスの大きさがそろう・盤の全体が画面に入る）。v02（2026-12-21。v01 は 2026-12-02）。
      きまり：行・列・色の区画にねこ1匹ずつ。ねこどうしは隣（ななめも）に置けない。
      問題：cload_tmp\ねこ置きパズル\v02_作業\gen_v02.mjs（種 20261221）で作った 10レベル×5問＝50問。始めるたびに、そのレベルの5問から1問を出す。
            同じレベルの5問は、盤の大きさ・考え方の段・考える手の数をそろえてある。どれも答えは1つだけ（数えて確認）で、
@@ -86,8 +86,9 @@ button:active{transform:translateY(1px); filter:brightness(.95)}
 .rule svg{width:46px; height:30px}
 .bar{display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--sub); margin:0 2px 6px}
 .bar b{color:var(--ink); font-variant-numeric:tabular-nums; font-size:15px}
-#board{display:grid; width:100%; aspect-ratio:1/1; border:3px solid var(--wall); border-radius:6px; overflow:hidden; touch-action:none; background:var(--wall)}
-.c{position:relative; display:flex; align-items:center; justify-content:center; min-width:0; min-height:0; cursor:pointer}
+#board{display:grid; width:100%; aspect-ratio:1/1; margin:0 auto; box-sizing:border-box; border:3px solid var(--wall); border-radius:6px; overflow:hidden; touch-action:none; background:var(--wall)}
+.c{position:relative; display:flex; align-items:center; justify-content:center; min-width:0; min-height:0; overflow:hidden; cursor:pointer}
+@media (max-height:520px){ .rules{display:none} .top{margin:0 0 4px} .bar{margin:0 2px 3px} }
 .c svg{width:82%; height:82%; pointer-events:none}
 .c .x{font-size:calc(var(--cs) * .5); line-height:1; color:rgba(42,36,48,.55); font-weight:700; pointer-events:none}
 .c.bad::after{content:""; position:absolute; inset:0; pointer-events:none;
@@ -149,7 +150,7 @@ footer{margin-top:14px; text-align:center; font-size:11px; color:var(--sub)}
   <div class="tfoot" style="margin:0 0 9px">どのレベルも5問。始めるたびに、その中の1問が出るよ</div>
   <div class="lvs" id="lvs"></div>
   <div class="trow"><button id="tsnd">♪ 音楽：入</button><button id="thelp">？ あそびかた</button></div>
-  <div class="tfoot">ずんだゲームズ　v02</div>
+  <div class="tfoot">ずんだゲームズ　v03</div>
 </div></div>
 
 <main>
@@ -446,11 +447,19 @@ $('back').addEventListener('click', showTitle);
 
 // ===== 盤 =====
 var board=$('board'), cells=[];
+// 盤の大きさ：横幅だけでなく高さも見て、盤と下のボタンが いつも画面に入るようにする。--cs は本当のマスの大きさ
+function fitBoard(){
+  if (!PUZ[cur]) return; var N=PUZ[cur].N, par=board.parentNode, w=par.clientWidth; if (!w) return;
+  var top=board.getBoundingClientRect().top+(window.scrollY||0), tl=document.querySelector('.tools'), th=tl?tl.offsetHeight+12:0;
+  var side=Math.floor(Math.max(140, Math.min(w, 500, window.innerHeight-top-th-8)));
+  board.style.width=side+'px'; board.style.height=side+'px'; board.style.setProperty('--cs', ((side-6)/N)+'px');
+}
 function build(){
   var p=PUZ[cur], N=p.N, reg=p.reg;
   board.innerHTML=''; cells=[];
-  board.style.gridTemplateColumns='repeat('+N+',1fr)';
-  board.style.setProperty('--cs', (Math.min(500, window.innerWidth-26)/N)+'px');
+  board.style.gridTemplateColumns='repeat('+N+',minmax(0,1fr))';
+  board.style.gridTemplateRows='repeat('+N+',minmax(0,1fr))';     // 行の高さも決める（× やねこを置いても、マスの大きさが変わらない）
+  fitBoard(); setTimeout(fitBoard, 0);
   for (var i=0;i<N*N;i++){
     var d=document.createElement('div'), r=Math.floor(i/N), c=i%N;
     d.className='c'; d.dataset.i=i;
@@ -613,7 +622,7 @@ function startTimer(){
 }
 document.addEventListener('visibilitychange', function(){ if(document.hidden) save(); });
 window.addEventListener('pagehide', save);
-window.addEventListener('resize', function(){ if(st) board.style.setProperty('--cs', (Math.min(500, window.innerWidth-26)/PUZ[cur].N)+'px'); });
+window.addEventListener('resize', fitBoard); window.addEventListener('orientationchange', function(){ setTimeout(fitBoard, 200); });
 
 function start(k){
   if (!isOpen(k)) k=0;
