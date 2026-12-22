@@ -57,7 +57,7 @@
 'use strict';
 // ---- 00_core.js ----
 // ===== ことのはクロニクル：土台 =====
-const VERSION = 'v03', LW = 320, LH = 240, S = 3, TILE = 16;
+const VERSION = 'v03.1', LW = 320, LH = 240, S = 3, TILE = 16;
 const SAVE_KEY = 'kotonoha_chronicle_save_v3', OLD_SAVE_KEY = 'kotonoha_chronicle_save', OPT_KEY = 'kotonoha_chronicle_opt';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 cv.width = LW * S; cv.height = LH * S; ctx.imageSmoothingEnabled = false;
@@ -1046,7 +1046,7 @@ const Field = {
 // ぴったり＝大当たり（2倍）／おしい＝ふつうに成功／近いけど違う＝まものの攻撃／まるで違う＝まものの強い攻撃
 // なかまが ひとまわり 動くと「まものの番」（1人の時は 2回 動ける）。何をしてくるかは 先に出る。まもりを ためておけば ふせげる。
 // えらび：4つから（ふつう）／2たく（当たっても 大当たりは無し・はずれは 強い攻撃）／しかける（3語。そろえば 特大・外すと 大ダメージ）
-// 時間：1問ごとに 設定の秒の 1.0〜1.6倍（2秒なら 2.0〜3.2秒・平均 2.6秒）。まものが 気づいていない時は、最初の1問（3語なら 1組）だけ 2倍（最低 4秒）
+// 時間：1問ごとに 設定の秒の 1.3〜2.08倍（2秒なら 2.6〜4.2秒・平均 3.4秒）。まものが 気づいていない時は、最初の1問（3語なら 1組）だけ 2倍（最低 5.2秒）。v03.1＝2026-12-22 義樹さん「30%ぐらい増やして」で どの時間も 1.3倍に
 const ACTS = {
   up: { k: 'w', label: 'こうげき', col: '#e8604c', st: 'pow', stName: '力' },
   right: { k: 'm', label: 'わざ', col: '#a878f4', st: 'mag', stName: '技' },
@@ -1057,11 +1057,11 @@ const DIRS = ['up', 'right', 'down', 'left'], ARROW = { up: '▲', right: '▶',
 const skn = (m, d) => SKILLS[m.id][d].n;
 const BT = {                                    // 戦闘の数字（ここを変えれば手ざわりが変わる）
   lock: 350,                                    // 問題が出てから、入力を受けない時間（ms）
-  tutorialTime: 6,                              // 練習の戦いの時間（秒・ばらつき無し）
-  timeMin: 1.0, timeMax: 1.6,                   // 1問ごとの時間＝設定の秒 × この間の でたらめな数
-  surpriseRate: 0.2, surpriseMul: 2, surpriseMin: 4000,   // まだ気づいていない：起きる割合・最初だけの倍率・最低の時間(ms)
+  tutorialTime: 7.8,                              // 練習の戦いの時間（秒・ばらつき無し）
+  timeMin: 1.3, timeMax: 2.08,                   // 1問ごとの時間＝設定の秒 × この間の でたらめな数
+  surpriseRate: 0.2, surpriseMul: 2, surpriseMin: 5200,   // まだ気づいていない：起きる割合・最初だけの倍率・最低の時間(ms)
   finalTime: 2,                                 // さいごの ことばは 時間を 2倍
-  idiomAdd: 1, idiomLock: 180,                  // 3語は 1語ごとに「その組の時間＋1秒」
+  idiomAdd: 1.3, idiomLock: 180,                // 3語は 1語ごとに「その組の時間＋1.3秒」
   critMul: 2, twoMul: 1.6, twoMiss: 1.3, heavyMul: 2,          // twoMul＝2たくの当たり（大当たり 2倍より 低い）・twoMiss＝2たくの はずれ
   weakMul: 2.5, hardMul: 0.5, idiomMul: 6, idiomFail: 2,
   oneMul: 1.3, allMul: 0.75, bigMul: 1.6,       // まものの番：ひとりに／みんなに／大技（大技は まもり2つで ふせぐ。1つなら 半分）
@@ -1408,7 +1408,7 @@ const UI = {
 
 const Title = {
   i: 0, t: 0, sub: null,
-  items() { const a = [['new', 'はじめから']]; if (this.hasSave) a.unshift(['cont', 'つづきから']); a.push(['scroll', '世界の 巻物を 見る'], ['time', 'こたえる 時間：' + OPT.time + '秒〜'], ['sound', '音：' + (OPT.sound ? 'あり' : 'なし')]); return a; },
+  items() { const a = [['new', 'はじめから']]; if (this.hasSave) a.unshift(['cont', 'つづきから']); a.push(['scroll', '世界の 巻物を 見る'], ['time', 'こたえる 時間：' + (OPT.time * BT.timeMin).toFixed(1) + '秒'], ['sound', '音：' + (OPT.sound ? 'あり' : 'なし')]); return a; },
   open() { scene = 'title'; this.hasSave = !!loadSave(); this.i = 0; Snd.bgm('town'); UI.sync(); },
   update(dt) {
     this.t += dt; if (Dlg.active) { Dlg.update(dt); return; }
@@ -1492,8 +1492,8 @@ const Menu = {
     }
     if (this.view === 'opt') {
       WIN(8, 8, 304, 126); T('せってい', 18, 16, { size: 10, color: '#ffe9a0' });
-      [['こたえる 時間', OPT.time + '秒' + (OPT.time === 4 ? '（ゆっくり）' : '') + '〜'], ['音', OPT.sound ? 'あり' : 'なし'], ['たたかいの はじめの えらび', MODE_NAME[OPT.mode]]].forEach((a, i) => { T((i === this.page ? '▶ ' : '　 ') + a[0], 16, 36 + i * 22, { size: 11, color: i === this.page ? '#ffe066' : '#fff' }); T(a[1], 304, 36 + i * 22, { size: 11, align: 'right', color: '#cfe0ff' }); });
-      T('時間は 1問ごとに かわる（' + OPT.time + '.0〜' + (OPT.time * 1.6).toFixed(1) + '秒）', 160, 106, { size: 8, align: 'center', color: '#b8c4f0' });
+      [['こたえる 時間', (OPT.time * BT.timeMin).toFixed(1) + '秒' + (OPT.time === 4 ? '（ゆっくり）' : '') + '〜'], ['音', OPT.sound ? 'あり' : 'なし'], ['たたかいの はじめの えらび', MODE_NAME[OPT.mode]]].forEach((a, i) => { T((i === this.page ? '▶ ' : '　 ') + a[0], 16, 36 + i * 22, { size: 11, color: i === this.page ? '#ffe066' : '#fff' }); T(a[1], 304, 36 + i * 22, { size: 11, align: 'right', color: '#cfe0ff' }); });
+      T('時間は 1問ごとに かわる（' + (OPT.time * BT.timeMin).toFixed(1) + '〜' + (OPT.time * BT.timeMax).toFixed(1) + '秒）', 160, 106, { size: 8, align: 'center', color: '#b8c4f0' });
       return;
     }
     if (this.view === 'saved') { WIN(60, 96, 200, 40); T(this.ok ? 'ここまでを きろくした。' : 'きろく できなかった。', 160, 110, { size: 11, align: 'center' }); }
