@@ -57,7 +57,7 @@
 'use strict';
 // ---- 00_core.js ----
 // ===== ことのはクロニクル：土台 =====
-const VERSION = 'v03.1', LW = 320, LH = 240, S = 3, TILE = 16;
+const VERSION = 'v04', LW = 320, LH = 240, S = 3, TILE = 16;
 const SAVE_KEY = 'kotonoha_chronicle_save_v3', OLD_SAVE_KEY = 'kotonoha_chronicle_save', OPT_KEY = 'kotonoha_chronicle_opt';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 cv.width = LW * S; cv.height = LH * S; ctx.imageSmoothingEnabled = false;
@@ -95,12 +95,14 @@ function WIN(x, y, w, h, o) {
 
 // ---- 入力：押した瞬間を列に入れる。押しっぱなしは held で見る ----
 const Input = {
-  held: {}, q: [], order: [],
+  held: {}, q: [], order: [], block: {},
   down(k) { if (!this.held[k]) { this.q.push(k); this.order = this.order.filter(x => x !== k); this.order.push(k); } this.held[k] = true; Snd.unlock(); },
-  up(k) { this.held[k] = false; this.order = this.order.filter(x => x !== k); },
+  up(k) { this.held[k] = false; delete this.block[k]; this.order = this.order.filter(x => x !== k); },
+  // 場面が変わった時：押しっぱなしの方向は 取り消す（一度 はなして 押し直すまで 動かない）
+  hold() { this.block = {}; for (const k in this.held) if (this.held[k] && DIRI[k] != null) this.block[k] = true; },
   take() { return this.q.shift(); }, clear() { this.q.length = 0; },
-  dir() { for (let i = this.order.length - 1; i >= 0; i--) { const k = this.order[i]; if (this.held[k] && DIRI[k] != null) return k; } return null; },
-  reset() { this.held = {}; this.order = []; this.q.length = 0; }
+  dir() { for (let i = this.order.length - 1; i >= 0; i--) { const k = this.order[i]; if (this.held[k] && !this.block[k] && DIRI[k] != null) return k; } return null; },
+  reset() { this.held = {}; this.block = {}; this.order = []; this.q.length = 0; }
 };
 const DIRI = { down: 0, left: 1, right: 2, up: 3 }, DX = [0, -1, 1, 0], DY = [1, 0, 0, -1];
 const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Enter: 'ok', Space: 'ok', KeyZ: 'ok', KeyX: 'cancel', Escape: 'cancel' };
@@ -393,10 +395,168 @@ const IDIOMS_SPARE = [
   ['〜するつもりだ', ['be', 'going', 'to'], ['do', 'coming', 'for'], 1]
 ];
 
+// ---- 01c_words_lv1b.js ----
+// ===== v04 で 第1章に 足した単語（高校〜2級くらい）。場所ごとに 出る単語が 変わる =====
+// 並び：[英単語, 品詞, ぴったり, おしい, 近いけど違う, まるで違う, 章, 場所]
+// 場所：p＝草原　c＝こだまの洞　m＝風見の峰　f＝森。場所の印が 無い単語（01b の48語）は どこでも出る。
+// 単語帳や試験の問題の並びを写した物ではない（自分で選んで、自分で答えを書いた）。
+WORDS.push(
+  // --- 草原（旅と里の ことば） ---
+  ['guide', 'v', '案内する', '連れていく', '守る', '泳ぐ', 1, 'p'],
+  ['notice', 'v', '気づく', '目にする', '知らせる', 'おどる', 1, 'p'],
+  ['search', 'v', '探す', '調べる', '研究する', '笑う', 1, 'p'],
+  ['honest', 'a', '正直な', 'まじめな', 'うそつきの', 'しょっぱい', 1, 'p'],
+  ['brave', 'a', '勇敢な', '強い', 'おくびょうな', '丸い', 1, 'p'],
+  ['direction', 'n', '方向', '向き', '距離', '帽子', 1, 'p'],
+  ['path', 'n', '小道', '通り道', '風呂', '雲', 1, 'p'],
+  ['companion', 'n', '仲間', '友だち', '会社', '窓', 1, 'p'],
+  // --- こだまの洞（暗がりと 音の ことば） ---
+  ['disappear', 'v', '消える', 'いなくなる', '現れる', '歌う', 1, 'c'],
+  ['whisper', 'v', 'ささやく', '小声で話す', '口笛をふく', '走る', 1, 'c'],
+  ['explore', 'v', '探検する', '見て回る', '説明する', 'ねむる', 1, 'c'],
+  ['narrow', 'a', 'せまい', '細い', '広い', '甘い', 1, 'c'],
+  ['empty', 'a', 'からの', '何もない', 'いっぱいの', '赤い', 1, 'c'],
+  ['echo', 'n', 'こだま', 'ひびき', '静けさ', '皿', 1, 'c'],
+  ['shadow', 'n', 'かげ', '暗がり', '光', '帽子', 1, 'c'],
+  ['entrance', 'n', '入口', '門', '出口', '塩', 1, 'c'],
+  ['silence', 'n', '沈黙', '静けさ', '科学', '橋', 1, 'c'],
+  // --- 風見の峰（山と 天気の ことば） ---
+  ['approach', 'v', '近づく', '寄る', '認める', '焼く', 1, 'm'],
+  ['rescue', 'v', '救助する', '助ける', 'おそう', '植える', 1, 'm'],
+  ['survive', 'v', '生き残る', 'たえぬく', 'ほろびる', '歌う', 1, 'm'],
+  ['steep', 'a', 'けわしい', 'かたむいた', 'ゆるやかな', 'すっぱい', 1, 'm'],
+  ['calm', 'a', 'おだやかな', '静かな', '荒れた', '四角い', 1, 'm'],
+  ['distant', 'a', '遠い', 'はなれた', '近い', '苦い', 1, 'm'],
+  ['cliff', 'n', 'がけ', '岩場', '谷', '机', 1, 'm'],
+  ['breeze', 'n', 'そよ風', '風', 'あらし', 'くつ', 1, 'm'],
+  ['signal', 'n', '合図', 'しるし', '署名', '石', 1, 'm'],
+  ['scenery', 'n', '景色', 'ながめ', '場面', 'くつ下', 1, 'm'],
+  ['thunder', 'n', '雷', 'いなずま', '地震', '皿', 1, 'm'],
+  // --- 森（古い物と 思いの ことば） ---
+  ['escape', 'v', 'にげる', 'ぬけ出す', '追いかける', 'みがく', 1, 'f'],
+  ['wander', 'v', 'さまよう', '歩き回る', 'ふしぎに思う', '料理する', 1, 'f'],
+  ['curious', 'a', '好奇心の強い', '物好きな', '真剣な', 'すっぱい', 1, 'f'],
+  ['gentle', 'a', 'やさしい', 'おだやかな', '乱暴な', '四角い', 1, 'f'],
+  ['legend', 'n', '伝説', '昔話', '事実', '皿', 1, 'f'],
+  ['guardian', 'n', '守り人', '番人', '庭師', '果物', 1, 'f']
+);
+
+// 01_words.js の62語（後の章のために 書いてあった物）を、v04 から 第1章の 場所ごとに 出す
+const WORD_ZONE = {
+  p: 'gather select improve replace delay avoid rural ordinary familiar generous habit harvest tradition opportunity purpose benefit',
+  c: 'reveal examine observe hesitate warn remind recover anxious fragile obvious accurate evidence wound shortage solution',
+  m: 'achieve encourage predict prevent refuse decline persuade enormous rapid severe urgent climate emergency',
+  f: 'abandon admire afford announce complain consider destroy suffer ancient permanent valuable reluctant consequence poverty desire permission victim advantage'
+};
+Object.keys(WORD_ZONE).forEach(z => WORD_ZONE[z].split(' ').forEach(x => { const w = WORDS.find(v => v[0] === x); if (w) { w[6] = 1; w[7] = z; } }));
+
+// ===== 足した単語の「しかける」3語の組（決まりは 01b と同じ） =====
+IDIOMS.push(
+  // --- 草原 ---
+  ['木の実を集める', ['gather', 'the', 'nuts'], ['gate', 'an', 'nets'], 1, 'gather'],
+  ['一冊の本を選ぶ', ['select', 'a', 'book'], ['collect', 'an', 'hook'], 1, 'select'],
+  ['英語を上達させる', ['improve', 'my', 'English'], ['approve', 'me', 'England'], 1, 'improve'],
+  ['電池を取りかえる', ['replace', 'the', 'battery'], ['place', 'an', 'butterfly'], 1, 'replace'],
+  ['出発を遅らせる', ['delay', 'the', 'departure'], ['daily', 'an', 'department'], 1, 'delay'],
+  ['危険をさける', ['avoid', 'the', 'danger'], ['afraid', 'an', 'dancer'], 1, 'avoid'],
+  ['いなかの地域', ['a', 'rural', 'area'], ['an', 'royal', 'era'], 1, 'rural'],
+  ['ふつうの日', ['an', 'ordinary', 'day'], ['a', 'order', 'date'], 1, 'ordinary'],
+  ['なじみ深い顔', ['a', 'familiar', 'face'], ['an', 'family', 'fact'], 1, 'familiar'],
+  ['気前のよい人', ['a', 'generous', 'person'], ['an', 'general', 'prison'], 1, 'generous'],
+  ['よい習慣', ['a', 'good', 'habit'], ['an', 'goods', 'rabbit'], 1, 'habit'],
+  ['米の収穫', ['the', 'rice', 'harvest'], ['an', 'price', 'hardest'], 1, 'harvest'],
+  ['古い伝統', ['an', 'old', 'tradition'], ['a', 'cold', 'translation'], 1, 'tradition'],
+  ['よい機会', ['a', 'good', 'opportunity'], ['an', 'goods', 'opposite'], 1, 'opportunity'],
+  ['主な目的', ['the', 'main', 'purpose'], ['an', 'many', 'propose'], 1, 'purpose'],
+  ['大きな利益', ['a', 'great', 'benefit'], ['an', 'greet', 'beneath'], 1, 'benefit'],
+  ['旅人を案内する', ['guide', 'the', 'travelers'], ['guard', 'an', 'trailers'], 1, 'guide'],
+  ['変化に気づく', ['notice', 'the', 'change'], ['notify', 'an', 'chance'], 1, 'notice'],
+  ['かぎを探す', ['search', 'for', 'keys'], ['research', 'at', 'kiss'], 1, 'search'],
+  ['正直な答え', ['an', 'honest', 'answer'], ['a', 'honor', 'another'], 1, 'honest'],
+  ['勇敢な兵士', ['a', 'brave', 'soldier'], ['an', 'brief', 'shoulder'], 1, 'brave'],
+  ['正しい方向', ['the', 'right', 'direction'], ['an', 'light', 'director'], 1, 'direction'],
+  ['せまい小道', ['a', 'narrow', 'path'], ['an', 'arrow', 'bath'], 1, 'path'],
+  ['旅の仲間', ['a', 'travel', 'companion'], ['an', 'trouble', 'company'], 1, 'companion'],
+  // --- こだまの洞 ---
+  ['真実を明らかにする', ['reveal', 'the', 'truth'], ['rebel', 'an', 'tooth'], 1, 'reveal'],
+  ['証拠を調べる', ['examine', 'the', 'evidence'], ['example', 'an', 'incident'], 1, 'examine'],
+  ['星を観察する', ['observe', 'the', 'stars'], ['preserve', 'an', 'stairs'], 1, 'observe'],
+  ['話すのをためらう', ['hesitate', 'to', 'speak'], ['habitat', 'for', 'spoke'], 1, 'hesitate'],
+  ['危険を警告する', ['warn', 'of', 'danger'], ['warm', 'off', 'dancer'], 1, 'warn'],
+  ['私に思い出させる', ['remind', 'me', 'of'], ['remain', 'my', 'off'], 1, 'remind'],
+  ['病気から回復する', ['recover', 'from', 'illness'], ['discover', 'form', 'illegal'], 1, 'recover'],
+  ['不安な気持ち', ['an', 'anxious', 'feeling'], ['a', 'anxiety', 'filling'], 1, 'anxious'],
+  ['こわれやすい花びん', ['a', 'fragile', 'vase'], ['an', 'fragrant', 'base'], 1, 'fragile'],
+  ['明らかなまちがい', ['an', 'obvious', 'mistake'], ['a', 'obey', 'mistook'], 1, 'obvious'],
+  ['正確な地図', ['an', 'accurate', 'map'], ['a', 'accuse', 'mop'], 1, 'accurate'],
+  ['証拠を見つける', ['find', 'the', 'evidence'], ['fine', 'an', 'accident'], 1, 'evidence'],
+  ['深い傷', ['a', 'deep', 'wound'], ['an', 'deer', 'wind'], 1, 'wound'],
+  ['水不足', ['a', 'water', 'shortage'], ['an', 'waiter', 'shortcut'], 1, 'shortage'],
+  ['かんたんな解決策', ['a', 'simple', 'solution'], ['an', 'sample', 'pollution'], 1, 'solution'],
+  ['暗やみに消える', ['disappear', 'into', 'darkness'], ['disappoint', 'onto', 'darken'], 1, 'disappear'],
+  ['秘密をささやく', ['whisper', 'a', 'secret'], ['whistle', 'an', 'secretary'], 1, 'whisper'],
+  ['洞くつを探検する', ['explore', 'the', 'cave'], ['explain', 'an', 'wave'], 1, 'explore'],
+  ['せまい道', ['a', 'narrow', 'road'], ['an', 'arrow', 'load'], 1, 'narrow'],
+  ['からの箱', ['an', 'empty', 'box'], ['a', 'employ', 'fox'], 1, 'empty'],
+  ['こだまを聞く', ['hear', 'the', 'echo'], ['here', 'an', 'each'], 1, 'echo'],
+  ['長いかげ', ['a', 'long', 'shadow'], ['an', 'wrong', 'shallow'], 1, 'shadow'],
+  ['正面の入口', ['the', 'front', 'entrance'], ['an', 'frost', 'entire'], 1, 'entrance'],
+  ['完全な沈黙の中で', ['in', 'complete', 'silence'], ['on', 'compete', 'science'], 1, 'silence'],
+  // --- 風見の峰 ---
+  ['目標を達成する', ['achieve', 'the', 'goal'], ['archive', 'an', 'gold'], 1, 'achieve'],
+  ['友だちをはげます', ['encourage', 'my', 'friend'], ['courage', 'me', 'fried'], 1, 'encourage'],
+  ['天気を予測する', ['predict', 'the', 'weather'], ['protect', 'an', 'whether'], 1, 'predict'],
+  ['事故をふせぐ', ['prevent', 'an', 'accident'], ['present', 'a', 'accent'], 1, 'prevent'],
+  ['行くのを拒否する', ['refuse', 'to', 'go'], ['refuge', 'for', 'gone'], 1, 'refuse'],
+  ['申し出をことわる', ['decline', 'the', 'offer'], ['declare', 'an', 'office'], 1, 'decline'],
+  ['巨大な岩', ['an', 'enormous', 'rock'], ['a', 'enemy', 'lock'], 1, 'enormous'],
+  ['急な流れ', ['a', 'rapid', 'stream'], ['an', 'rabbit', 'scream'], 1, 'rapid'],
+  ['厳しい冬', ['a', 'severe', 'winter'], ['an', 'several', 'winner'], 1, 'severe'],
+  ['緊急の知らせ', ['an', 'urgent', 'message'], ['a', 'urban', 'massage'], 1, 'urgent'],
+  ['あたたかい気候', ['a', 'warm', 'climate'], ['an', 'worm', 'climb'], 1, 'climate'],
+  ['非常時に', ['in', 'an', 'emergency'], ['on', 'a', 'emerge'], 1, 'emergency'],
+  ['村に近づく', ['approach', 'the', 'village'], ['approve', 'an', 'villa'], 1, 'approach'],
+  ['子どもを救助する', ['rescue', 'the', 'child'], ['recipe', 'an', 'chill'], 1, 'rescue'],
+  ['冬を生きのびる', ['survive', 'the', 'winter'], ['service', 'an', 'winner'], 1, 'survive'],
+  ['けわしい坂', ['a', 'steep', 'slope'], ['an', 'sleep', 'soap'], 1, 'steep'],
+  ['おだやかな海', ['a', 'calm', 'sea'], ['an', 'palm', 'see'], 1, 'calm'],
+  ['遠い国', ['a', 'distant', 'country'], ['an', 'distance', 'century'], 1, 'distant'],
+  ['高いがけ', ['a', 'high', 'cliff'], ['an', 'hide', 'clip'], 1, 'cliff'],
+  ['すずしいそよ風', ['a', 'cool', 'breeze'], ['an', 'cook', 'freeze'], 1, 'breeze'],
+  ['合図を送る', ['send', 'a', 'signal'], ['sand', 'an', 'single'], 1, 'signal'],
+  ['美しい景色', ['the', 'beautiful', 'scenery'], ['an', 'beauty', 'scenario'], 1, 'scenery'],
+  ['雷の音', ['sound', 'of', 'thunder'], ['round', 'off', 'thirsty'], 1, 'thunder'],
+  // --- 森 ---
+  ['村を見捨てる', ['abandon', 'the', 'village'], ['abroad', 'an', 'villa'], 1, 'abandon'],
+  ['彼の勇気を称賛する', ['admire', 'his', 'courage'], ['admit', 'he', 'college'], 1, 'admire'],
+  ['買う余裕がある', ['afford', 'to', 'buy'], ['effort', 'for', 'bought'], 1, 'afford'],
+  ['結果を発表する', ['announce', 'the', 'result'], ['annoy', 'an', 'resort'], 1, 'announce'],
+  ['音について不平を言う', ['complain', 'about', 'noise'], ['complete', 'above', 'nose'], 1, 'complain'],
+  ['計画をよく考える', ['consider', 'the', 'plan'], ['consist', 'an', 'plane'], 1, 'consider'],
+  ['森を破壊する', ['destroy', 'the', 'forest'], ['destiny', 'an', 'foreign'], 1, 'destroy'],
+  ['痛みに苦しむ', ['suffer', 'from', 'pain'], ['supper', 'form', 'pine'], 1, 'suffer'],
+  ['ずっと住む家', ['a', 'permanent', 'home'], ['an', 'permit', 'hole'], 1, 'permanent'],
+  ['貴重な経験', ['a', 'valuable', 'experience'], ['an', 'valley', 'experiment'], 1, 'valuable'],
+  ['行くのに気が進まない', ['reluctant', 'to', 'go'], ['relevant', 'for', 'gone'], 1, 'reluctant'],
+  ['その結果として', ['as', 'a', 'consequence'], ['is', 'an', 'sequence'], 1, 'consequence'],
+  ['貧困の中でくらす', ['live', 'in', 'poverty'], ['leave', 'on', 'property'], 1, 'poverty'],
+  ['強い願望', ['a', 'strong', 'desire'], ['an', 'strange', 'desert'], 1, 'desire'],
+  ['許可を求める', ['ask', 'for', 'permission'], ['task', 'four', 'mission'], 1, 'permission'],
+  ['事故の犠牲者', ['an', 'accident', 'victim'], ['a', 'accent', 'victory'], 1, 'victim'],
+  ['大きな利点', ['a', 'big', 'advantage'], ['an', 'bag', 'adventure'], 1, 'advantage'],
+  ['危険からのがれる', ['escape', 'from', 'danger'], ['escort', 'form', 'dancer'], 1, 'escape'],
+  ['森をさまよう', ['wander', 'through', 'forests'], ['wonder', 'though', 'forces'], 1, 'wander'],
+  ['知りたがりの子ども', ['a', 'curious', 'child'], ['an', 'serious', 'chill'], 1, 'curious'],
+  ['やさしい風', ['a', 'gentle', 'wind'], ['an', 'general', 'wound'], 1, 'gentle'],
+  ['古い伝説', ['an', 'old', 'legend'], ['a', 'cold', 'leader'], 1, 'legend'],
+  ['森の守り人', ['a', 'forest', 'guardian'], ['an', 'foreign', 'gardener'], 1, 'guardian'],
+  ['古代の都市', ['an', 'ancient', 'city'], ['a', 'angel', 'pity'], 1, 'ancient']
+);
+
 // ---- 01z_words_end.js ----
 const WORD_BY = {}; WORDS.forEach(w => WORD_BY[w[0]] = w);
 const TIER_IX = { A: 2, B: 3, C: 4, D: 5 };
-const BOSS_WORDS = { remember: 1, ancient: 1 };          // ボスの「さいごの ことば」。ふつうの戦いには出さない
+const BOSS_WORDS = { remember: 1 };          // ボスの「さいごの ことば」。ふつうの戦いには出さない
 
 // ---- 02_art.js ----
 // ===== 絵：ぜんぶコードで描く自前のドット絵 =====
@@ -599,6 +759,8 @@ const Snd = {
       case 'encBoss': this.tone(55, 1.0, 'sawtooth', .12, 38); this.noise(.3, .26); this.tone(80, .4, 'sine', .28, 36); this.noise(.3, .26, .42); this.tone(80, .4, 'sine', .28, 36, .42); [98, 131, 165, 196, 262, 330, 392, 523].forEach((f, i) => this.tone(f, .12, 'sawtooth', .07, 0, .85 + i * .07)); [262, 311, 392, 523].forEach(f => this.tone(f, .7, 'square', .05, 0, 1.45)); this.noise(.5, .22, 1.45); this.tone(60, .7, 'sine', .25, 30, 1.45); break;
       case 'warn': this.tone(240, .12, 'sawtooth', .08); this.tone(240, .12, 'sawtooth', .08, 0, .16); break;
       // 技の音（人ごと）
+      // おやすみ（宿）：ゆっくり 下りて 落ち着く 自作の ふし（約3秒）
+      case 'inn': [[659, 0, .5], [784, .3, .5], [1047, .6, .7], [880, 1.1, .5], [784, 1.4, .5], [659, 1.7, .6], [587, 2.1, .5], [523, 2.45, 1.0]].forEach(n => this.tone(n[0], n[2], 'triangle', .09, 0, n[1])); [[262, 0, 1.0], [349, 1.1, 1.0], [196, 2.1, .4], [262, 2.45, 1.0], [330, 2.45, 1.0]].forEach(n => this.tone(n[0], n[2], 'sine', .07, 0, n[1])); break;
       case 'heavy': this.tone(90, .12, 'sawtooth', .1, 60); this.noise(.2, .22, .1); this.tone(180, .22, 'square', .1, 60, .1); this.tone(660, .2, 'square', .06, 1320, .14); break;
       case 'double': this.noise(.07, .13); this.tone(520, .06, 'square', .06, 260); this.noise(.07, .13, .13); this.tone(620, .06, 'square', .06, 310, .13); break;
       case 'arrow': this.tone(1400, .12, 'sine', .07, 500); this.noise(.05, .1, .12); this.tone(240, .06, 'square', .06, 0, .12); break;
@@ -625,6 +787,8 @@ const Snd = {
     let el = this.els[name]; if (!el) { el = this.els[name] = new Audio(BGM_DATA[name]); el.loop = true; el.volume = .32; }
     try { el.currentTime = 0; const pr = el.play(); if (pr && pr.catch) pr.catch(() => { }); this.cur = name; } catch (e) { }
   },
+  // 曲を 小さくする／元に もどす（ねむる時）
+  duck(on) { const el = this.cur && this.els[this.cur]; if (el) el.volume = on ? .05 : .32; },
   toggle() { OPT.sound = !OPT.sound; saveOpt(); if (!OPT.sound) { if (this.cur && this.els[this.cur]) this.els[this.cur].pause(); this.cur = null; } else this.bgm(this.want); }
 };
 document.addEventListener('visibilitychange', () => { const el = Snd.cur && Snd.els[Snd.cur]; if (!el) return; if (document.hidden) el.pause(); else if (OPT.sound) { const pr = el.play(); if (pr && pr.catch) pr.catch(() => { }); } });
@@ -759,8 +923,8 @@ function buildMaps() {
       const poor = G.gold < INN_PRICE;
       return { pages: [['やどの人', 'いらっしゃい。ひとばん ' + INN_PRICE + 'G だよ。' + (poor ? '\n…おや、足りないね。' : '')]], cb() {
         Pick.show('とまる？（おかね ' + G.gold + 'G）', [{ t: poor ? 'とまる（つけで）' : 'とまる（' + INN_PRICE + 'G）', d: 'みんなの HPが もどる。ここまでを きろくする' }, { t: 'やめる', d: '' }], i => {
-          if (i !== 0) return; if (!poor) G.gold -= INN_PRICE; restAll(); save(); Snd.se('heal');
-          Dlg.show([['やどの人', poor ? 'お代は 出世ばらいで いいよ。\nゆっくり おやすみ。' : 'ゆっくり おやすみ。'], ['', (G.party.length > 1 ? 'みんなの' : 'ハルの') + ' HPが もどった。\nここまでを きろくした。']]);
+          if (i !== 0) return; if (!poor) G.gold -= INN_PRICE;
+          Field.sleep(() => { restAll(); save(); }, () => Dlg.show([['やどの人', poor ? 'お代は 出世ばらいで いいよ。\nゆっくり おやすみ。' : 'ゆっくり おやすみ。'], ['', (G.party.length > 1 ? 'みんなの' : 'ハルの') + ' HPが もどった。\nここまでを きろくした。']]));
         });
       } };
     } }];
@@ -966,10 +1130,13 @@ const Pick = {
 };
 
 const Field = {
-  map: null, mv: null, trail: [], sinceEnc: 0, banner: 0, flash: 0, pend: null, walkT: 0, prev: null,
+  map: null, mv: null, trail: [], sinceEnc: 0, banner: 0, flash: 0, pend: null, walkT: 0, prev: null, lock: false, nap: null,
+  // 出口の ます（ふむと 外へ出る所）。入った すぐ後は、ほかの ますへ 1歩 動くまで 働かない
+  EXITS: { town: (x, y) => y === 19, field: (x, y) => (x === 5 && y === 14) || (x === 9 && y === 2) || (x === 16 && y === 23), cave: (x, y) => x === 2 && y === 15, mount: (x, y) => x === 10 && y === 22 },
+  isExit(x, y) { const m = this.map; if (m.room) return x === m.start[0] && y === m.start[1] + 1; const f = this.EXITS[G.map]; return !!f && f(x, y); },
   enter(name, x, y, dir) {
     G.map = name; G.x = x; G.y = y; if (dir != null) G.dir = dir; this.map = MAPS[name]; this.mv = null; this.prev = null; this.trail = [[x, y], [x, y], [x, y], [x, y]];
-    this.banner = 2200; this.sinceEnc = 0; scene = 'field'; Snd.bgm(this.map.bgm); UI.sync();
+    this.banner = 2200; this.sinceEnc = 0; this.lock = true; this.nap = null; Input.hold(); scene = 'field'; Snd.bgm(this.map.bgm); UI.sync();
   },
   push(x, y, dir) { G.x = x; G.y = y; G.dir = dir; this.mv = null; },
   // ひとつ前に いた ます へ もどす（先へ 進めない時）
@@ -995,6 +1162,8 @@ const Field = {
   },
   // とびら：家の中へ
   door(x, y) { const d = this.map.doors && this.map.doors[x + ',' + y]; if (!d || !MAPS[d]) return false; Snd.se('door'); this.enter(d, MAPS[d].start[0], MAPS[d].start[1], 3); return true; },
+  // ねむる：ふわっと 暗くして、短い おやすみの音楽。暗い間は 何も 押せない
+  sleep(onMid, cb) { this.nap = { t: 0, dur: 3400, mid: false, onMid, cb }; Input.clear(); Snd.duck(true); Snd.se('inn'); UI.sync(); },
   encounter(ids, o) { this.pend = { ids, o: o || {} }; this.flash = 520; Snd.se('alert'); Input.clear(); UI.sync(); },
   onStep() {
     if (this.map.onStep && this.map.onStep(G.x, G.y)) return;
@@ -1006,12 +1175,13 @@ const Field = {
   update(dt) {
     G.playMs += dt; if (this.banner > 0) this.banner -= dt;
     if (this.flash > 0) { this.flash -= dt; if (this.flash <= 0) { const p = this.pend; this.pend = null; Battle.start(p.ids, p.o); } return; }
+    if (this.nap) { const n = this.nap; n.t += dt; Input.clear(); if (!n.mid && n.t >= n.dur / 2) { n.mid = true; if (n.onMid) n.onMid(); } if (n.t >= n.dur) { this.nap = null; Snd.duck(false); Input.clear(); if (n.cb) n.cb(); } return; }
     if (Dlg.active) { Dlg.update(dt); return; }
     if (Pick.active) { Pick.update(); return; }
     if (this.mv) { this.walkT += dt; this.mv.t += dt / 150; if (this.mv.t >= 1) { this.mv = null; this.onStep(); } return; }
     let k; while ((k = Input.take())) { if (k === 'ok') { this.interact(); return; } if (k === 'cancel') { Menu.open(); return; } }
     const d = Input.dir();
-    if (d) { G.dir = DIRI[d]; const nx = G.x + DX[G.dir], ny = G.y + DY[G.dir]; if (this.passable(nx, ny)) { this.trail.unshift([G.x, G.y]); this.trail.length = 4; this.prev = [G.x, G.y]; this.mv = { fx: G.x, fy: G.y, t: 0 }; G.x = nx; G.y = ny; } else if (G.dir === 3 && this.tileAt(nx, ny) === 'D' && this.door(nx, ny)) return; }
+    if (d) { G.dir = DIRI[d]; const nx = G.x + DX[G.dir], ny = G.y + DY[G.dir]; if (this.lock && (this.isExit(nx, ny) || (G.dir === 3 && this.tileAt(nx, ny) === 'D'))) { /* 入った すぐ後：出口は まだ 働かない（向きだけ 変わる） */ } else if (this.passable(nx, ny)) { this.lock = false; this.trail.unshift([G.x, G.y]); this.trail.length = 4; this.prev = [G.x, G.y]; this.mv = { fx: G.x, fy: G.y, t: 0 }; G.x = nx; G.y = ny; } else if (G.dir === 3 && this.tileAt(nx, ny) === 'D' && this.door(nx, ny)) return; }
   },
   draw() {
     const m = this.map, tt = this.mv ? this.mv.t : 1, lerp = (a, b) => a + (b - a) * tt;
@@ -1036,6 +1206,7 @@ const Field = {
     list.sort((a, b) => a.y - b.y).forEach(o => o.f());
     if (this.banner > 0 && !Dlg.active) { const a = Math.min(1, this.banner / 400), w = TW(m.name, 12) + 24; ctx.globalAlpha = a; WIN((LW - w) / 2, 8, w, 24); T(m.name, LW / 2, 14, { size: 12, align: 'center' }); ctx.globalAlpha = 1; }
     if (Dlg.active) Dlg.draw(); else if (Pick.active) Pick.draw();
+    if (this.nap) { const n = this.nap, a = clamp(Math.min(n.t / 800, (n.dur - n.t) / 800), 0, 1); R(0, 0, LW, LH, 'rgba(6,8,24,' + a.toFixed(3) + ')'); if (a > .6) { ctx.globalAlpha = (a - .6) / .4; const k = ((n.t / 500) | 0) % 3; T('Z', 150 + k * 9, 112 - k * 8, { size: 10 + k * 2, color: '#c8d4ff' }); ctx.globalAlpha = 1; } }
     if (this.flash > 0) { const k = ((this.flash / 65) | 0) % 2; R(0, 0, LW, LH, k ? 'rgba(255,255,255,.75)' : 'rgba(20,20,60,.6)'); }
   }
 };
@@ -1046,7 +1217,7 @@ const Field = {
 // ぴったり＝大当たり（2倍）／おしい＝ふつうに成功／近いけど違う＝まものの攻撃／まるで違う＝まものの強い攻撃
 // なかまが ひとまわり 動くと「まものの番」（1人の時は 2回 動ける）。何をしてくるかは 先に出る。まもりを ためておけば ふせげる。
 // えらび：4つから（ふつう）／2たく（当たっても 大当たりは無し・はずれは 強い攻撃）／しかける（3語。そろえば 特大・外すと 大ダメージ）
-// 時間：1問ごとに 設定の秒の 1.3〜2.08倍（2秒なら 2.6〜4.2秒・平均 3.4秒）。まものが 気づいていない時は、最初の1問（3語なら 1組）だけ 2倍（最低 5.2秒）。v03.1＝2026-12-22 義樹さん「30%ぐらい増やして」で どの時間も 1.3倍に
+// 時間：1問ごとに 設定の秒の 1.3〜2.08倍（2秒なら 2.6〜4.2秒・平均 3.4秒）。まものが 気づいていない時は、最初の1問（3語なら 1組）だけ 2倍（最低 4秒）
 const ACTS = {
   up: { k: 'w', label: 'こうげき', col: '#e8604c', st: 'pow', stName: '力' },
   right: { k: 'm', label: 'わざ', col: '#a878f4', st: 'mag', stName: '技' },
@@ -1061,7 +1232,7 @@ const BT = {                                    // 戦闘の数字（ここを�
   timeMin: 1.3, timeMax: 2.08,                   // 1問ごとの時間＝設定の秒 × この間の でたらめな数
   surpriseRate: 0.2, surpriseMul: 2, surpriseMin: 5200,   // まだ気づいていない：起きる割合・最初だけの倍率・最低の時間(ms)
   finalTime: 2,                                 // さいごの ことばは 時間を 2倍
-  idiomAdd: 1.3, idiomLock: 180,                // 3語は 1語ごとに「その組の時間＋1.3秒」
+  idiomAdd: 1.3, idiomLock: 180,                  // 3語は 1語ごとに「その組の時間＋1.3秒」
   critMul: 2, twoMul: 1.6, twoMiss: 1.3, heavyMul: 2,          // twoMul＝2たくの当たり（大当たり 2倍より 低い）・twoMiss＝2たくの はずれ
   weakMul: 2.5, hardMul: 0.5, idiomMul: 6, idiomFail: 2,
   oneMul: 1.3, allMul: 0.75, bigMul: 1.6,       // まものの番：ひとりに／みんなに／大技（大技は まもり2つで ふせぐ。1つなら 半分）
@@ -1073,6 +1244,9 @@ const BT = {                                    // 戦闘の数字（ここを�
 const Clock = { off: 0, hid: 0, now() { return performance.now() + this.off; } };
 document.addEventListener('visibilitychange', () => { if (document.hidden) Clock.hid = performance.now(); else if (Clock.hid) { Clock.off -= performance.now() - Clock.hid; Clock.hid = 0; } });
 
+// さいきん 出た単語（記録には 入れない。同じ語が すぐ 続かないように）
+const RECENT = { w: [], i: [], max: { w: 30, i: 16 }, add(k, x) { const a = this[k]; const j = a.indexOf(x); if (j >= 0) a.splice(j, 1); a.push(x); if (a.length > this.max[k]) a.shift(); } };
+const ZONE_KEY = { plain: 'p', cave: 'c', mount: 'm', forest: 'f', grey: 'f' };
 const Battle = {
   B: null,
   start(ids, o) {
@@ -1082,7 +1256,8 @@ const Battle = {
     es.forEach((e, i) => { e.x = pos[i][0]; e.y = pos[i][1]; if (e.d.boss) e.y = 111; });
     const introMs = o.boss ? 2000 : 1100;
     this.B = { es, o, state: 'intro', until: Clock.now() + introMs, t0: Clock.now(), introMs, actor: -1, target: 0, guard: 0, counter: 0, buff: 0, sur: o.surprise ? 1 : 0, gold: 0, itemI: 0, turn: 0, round: 0, qInRound: 0, roundN: 0, mode: '4', q: null, times: [], missed: [], ups: [], fx: [], used: {}, res: null,
-      msg: o.surprise ? [(n > 1 ? 'まものの むれ' : es[0].d.name) + 'を 見つけた。', 'まだ こちらに 気づいていない！'] : [(n > 1 ? 'まものの むれ' : es[0].d.name) + 'が あらわれた！'], limit: (o.tutorial ? BT.tutorialTime : OPT.time) * 1000, asked: 0, hits: 0, lv: o.lv || 1 };
+      msg: o.surprise ? [(n > 1 ? 'まものの むれ' : es[0].d.name) + 'を 見つけた。', 'まだ こちらに 気づいていない！'] : [(n > 1 ? 'まものの むれ' : es[0].d.name) + 'が あらわれた！'], limit: (o.tutorial ? BT.tutorialTime : OPT.time) * 1000, asked: 0, hits: 0, lv: o.lv || 1,
+      zk: o.tutorial ? '' : (ZONE_KEY[o.zone] || (G.map === 'cave' ? 'c' : G.map === 'mount' ? 'm' : G.map === 'field' && G.x >= 21 ? 'f' : 'p')) };
     scene = 'battle'; Snd.bgm(o.boss ? 'boss' : 'battle'); Snd.se(o.boss ? 'encBoss' : o.surprise ? 'sneak' : 'enc'); Input.clear(); UI.sync();
   },
   alive() { return this.B.es.filter(e => e.hp > 0 && !e.done); },
@@ -1112,15 +1287,17 @@ const Battle = {
   setMode(md) { const B = this.B; B.mode = md === 'i' || md === '2' ? md : '4'; OPT.mode = B.mode; saveOpt(); Snd.se(B.mode === 'i' ? 'modeI' : B.mode === '2' ? 'mode2' : 'mode4'); this.startRound(); this.nextQ(); },
   // その問の時間（ms）。1問ごとに ばらつく。練習は ばらつかない
   rollTime() { const B = this.B; if (B.o.tutorial) return B.limit; return Math.round(B.limit * (BT.timeMin + (BT.timeMax - BT.timeMin) * rnd())); },
-  pool() { const lv = this.B.lv; return WORDS.filter(w => w[6] <= lv && !BOSS_WORDS[w[0]]); },
+  // その戦いで 出る単語：どこでも出る語 ＋ その場所の語
+  pool() { const B = this.B, lv = B.lv; return WORDS.filter(w => w[6] <= lv && !BOSS_WORDS[w[0]] && (!w[7] || w[7] === B.zk)); },
   pickWord() {
     const B = this.B;
-    if (G.retry.length && rnd() < BT.retryRate) { const c = G.retry.filter(x => !B.used[x] && !BOSS_WORDS[x] && WORD_BY[x]); if (c.length) { const x = pick(c); B.used[x] = 1; return WORD_BY[x]; } }
-    let pool = this.pool().filter(w => !B.used[w[0]]); if (!pool.length) { B.used = {}; pool = this.pool(); }
-    const w = pick(pool); B.used[w[0]] = 1; return w;
+    if (G.retry.length && rnd() < BT.retryRate) { const c = G.retry.filter(x => !B.used[x] && !BOSS_WORDS[x] && WORD_BY[x] && !RECENT.w.slice(-8).includes(x)); if (c.length) { const x = pick(c); B.used[x] = 1; RECENT.add('w', x); return WORD_BY[x]; } }
+    // さいきん 出た語は 後回し（戦いを またいで 覚えている）
+    const all = this.pool(); let pool = all.filter(w => !B.used[w[0]] && !RECENT.w.includes(w[0])); if (!pool.length) pool = all.filter(w => !B.used[w[0]]); if (!pool.length) { B.used = {}; pool = all; }
+    const w = pick(pool); B.used[w[0]] = 1; RECENT.add('w', w[0]); return w;
   },
   // しかける：敵の頭の上に出す単語は、3語の組が ある物だけ（むりに つながない）
-  pickIdiom() { const B = this.B, lv = B.lv, ok = x => x[3] <= lv && WORD_BY[x[4]] && !BOSS_WORDS[x[4]]; let pool = IDIOMS.filter(x => ok(x) && !B.used[x[4]]); if (!pool.length) pool = IDIOMS.filter(ok); const it = pick(pool); B.used[it[4]] = 1; return it; },
+  pickIdiom() { const B = this.B, lv = B.lv, ok = x => { const w = WORD_BY[x[4]]; return x[3] <= lv && w && w[6] <= lv && !BOSS_WORDS[x[4]] && (!w[7] || w[7] === B.zk); }; const all = IDIOMS.filter(ok); let pool = all.filter(x => !B.used[x[4]] && !RECENT.i.includes(x[4])); if (!pool.length) pool = all.filter(x => !B.used[x[4]]); if (!pool.length) pool = all; const it = pick(pool); B.used[it[4]] = 1; RECENT.add('i', it[4]); RECENT.add('w', it[4]); return it; },
   idiomStep() { const q = this.B.q, i = q.step, pr = shuffle([{ text: q.it[1][i], ok: true }, { text: q.it[2][i], ok: false }]); q.slots = { left: pr[0], right: pr[1] }; },
   nextQ() {
     const B = this.B; let a = B.actor; for (let n = 0; n < G.party.length; n++) { a = (a + 1) % G.party.length; if (G.party[a].hp > 0) break; } B.actor = a;
@@ -1240,7 +1417,7 @@ const Battle = {
     B.msg = ['まものは しずまった！']; Snd.se('win'); Snd.bgm(null); Input.clear(); UI.sync();
   },
   finish() {
-    const B = this.B, o = B.o, lost = B.state === 'lose'; this.B = null; scene = 'field'; Snd.bgm(Field.map.bgm); Input.clear();
+    const B = this.B, o = B.o, lost = B.state === 'lose'; this.B = null; scene = 'field'; Snd.bgm(Field.map.bgm); Input.clear(); Input.hold();          // 戦いの中で 押していた方向で、そのまま 歩き出さない
     if (lost) { if (o.onLose) o.onLose(); else { restAll(); Field.enter('inn', INN_BED[0], INN_BED[1], 0); Dlg.show([['', (G.party.length > 1 ? 'みんな ' : '') + 'たおれてしまった…\n気がつくと 里の やどに いた。']]); } }
     else { save(); if (o.onWin) o.onWin(); }
     UI.sync();
@@ -1408,7 +1585,7 @@ const UI = {
 
 const Title = {
   i: 0, t: 0, sub: null,
-  items() { const a = [['new', 'はじめから']]; if (this.hasSave) a.unshift(['cont', 'つづきから']); a.push(['scroll', '世界の 巻物を 見る'], ['time', 'こたえる 時間：' + (OPT.time * BT.timeMin).toFixed(1) + '秒'], ['sound', '音：' + (OPT.sound ? 'あり' : 'なし')]); return a; },
+  items() { const a = [['new', 'はじめから']]; if (this.hasSave) a.unshift(['cont', 'つづきから']); a.push(['scroll', '世界の 巻物を 見る'], ['time', 'こたえる 時間：' + (OPT.time * BT.timeMin).toFixed(1) + '秒〜'], ['sound', '音：' + (OPT.sound ? 'あり' : 'なし')]); return a; },
   open() { scene = 'title'; this.hasSave = !!loadSave(); this.i = 0; Snd.bgm('town'); UI.sync(); },
   update(dt) {
     this.t += dt; if (Dlg.active) { Dlg.update(dt); return; }
@@ -1420,8 +1597,8 @@ const Title = {
         const id = it[this.i][0]; Snd.se('ok');
         if (id === 'time') { OPT.time = OPT.time === 2 ? 4 : 2; saveOpt(); }
         else if (id === 'sound') Snd.toggle();
-        else if (k === 'ok' && id === 'cont') { const g = loadSave(); if (g) { G = g; Field.enter(G.map, G.x, G.y, G.dir); Field.banner = 2200; return; } }
-        else if (k === 'ok' && id === 'new') { G = newG(); Scroll.open(() => { scene = 'intro'; Dlg.show(INTRO, () => { Field.enter('town', 3, 5, 2); Dlg.show(INTRO2); }); }, {}); return; }
+        else if (k === 'ok' && id === 'cont') { const g = loadSave(); if (g) { G = g; Field.enter(G.map, G.x, G.y, G.dir); Field.lock = false; Field.banner = 2200; return; } }
+        else if (k === 'ok' && id === 'new') { G = newG(); Scroll.open(() => { scene = 'intro'; Dlg.show(INTRO, () => { Field.enter('town', 3, 5, 2); Field.lock = false; Dlg.show(INTRO2); }); }, {}); return; }
         else if (k === 'ok' && id === 'scroll') { const g = loadSave(); Scroll.open(() => Title.open(), g ? g.flags : {}); return; }
       }
     }
@@ -1609,7 +1786,7 @@ Title.open(); requestAnimationFrame(frame);
 window.__K = {
   get G() { return G; }, set G(v) { G = v; }, get scene() { return scene; }, get B() { return Battle.B; },
   Battle, Field, Menu, Dlg, Pick, Title, UI, Input, OPT, BT, WORDS, WORD_BY, ENEMIES, GROUPS, MAPS, TILES, MEMBERS, SKILLS, ITEMS, ITEM_IDS, Snd, VERSION,
-  Clock, IDIOMS, Scroll, PIC, LANDS, advance(ms) { Clock.off += ms; },          // 確かめ用：時計を ms だけ進める
+  Clock, IDIOMS, RECENT, Scroll, PIC, LANDS, advance(ms) { Clock.off += ms; },          // 確かめ用：時計を ms だけ進める
   setSeed, newG, save, loadSave, maxHp, mkMember, restAll, joinMember, pickGroup, useItem, SAVE_KEY, OLD_SAVE_KEY, OPT_KEY,
   // なかまを そろえる（ids の順に 加える。ハルは いつも 先頭）
   party(ids) { G = newG(); G.book = {}; G.idi = {}; G.retry = []; (ids || []).forEach(id => G.party.push(mkMember(id))); G.flags.tut = 1; G.flags.elder = 1; },
