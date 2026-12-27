@@ -92,7 +92,7 @@
 'use strict';
 // ---- 00_core.js ----
 // ===== ことのはクロニクル：土台 =====
-const VERSION = 'v11', LW = 320, LH = 240, S = 3, TILE = 16;
+const VERSION = 'v12', LW = 320, LH = 240, S = 3, TILE = 16;
 const SAVE_KEY = 'kotonoha_chronicle_save_v3', OLD_SAVE_KEY = 'kotonoha_chronicle_save', OPT_KEY = 'kotonoha_chronicle_opt';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 cv.width = LW * S; cv.height = LH * S; ctx.imageSmoothingEnabled = false;
@@ -4976,6 +4976,11 @@ const Snd = {
       case 'enc': this.noise(.22, .22); this.tone(110, .3, 'sine', .22, 45); [196, 262, 330, 392, 523].forEach((f, i) => this.tone(f, .09, 'sawtooth', .06, 0, .14 + i * .06)); [523, 659, 784].forEach(f => this.tone(f, .34, 'square', .045, 0, .46)); this.noise(.12, .12, .46); break;
       // ボスの登場：地ひびき → 重い二打 → 低い所から長くかけ上がる → 大きなきめ
       case 'encBoss': this.tone(55, 1.0, 'sawtooth', .12, 38); this.noise(.3, .26); this.tone(80, .4, 'sine', .28, 36); this.noise(.3, .26, .42); this.tone(80, .4, 'sine', .28, 36, .42); [98, 131, 165, 196, 262, 330, 392, 523].forEach((f, i) => this.tone(f, .12, 'sawtooth', .07, 0, .85 + i * .07)); [262, 311, 392, 523].forEach(f => this.tone(f, .7, 'square', .05, 0, 1.45)); this.noise(.5, .22, 1.45); this.tone(60, .7, 'sine', .25, 30, 1.45); break;
+      // v12：ふいうち（低く 落ちる）・速さの クリティカル（高く かけ上がる）・おこる（うなり）・とっさに ふせいだ
+      case 'ambush': this.noise(.3, .24); this.tone(196, .12, 'sawtooth', .1, 98); this.tone(147, .12, 'sawtooth', .1, 73, .14); this.tone(98, .5, 'sawtooth', .12, 49, .28); break;
+      case 'spdCrit': this.noise(.1, .14); [784, 1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, .1, 'square', .07, 0, i * .045)); this.tone(2093, .3, 'triangle', .06, 0, .24); break;
+      case 'angry': this.tone(90, .5, 'sawtooth', .13, 180); this.noise(.35, .16, .05); this.tone(70, .35, 'square', .08, 50, .3); break;
+      case 'defOk': this.tone(880, .05, 'square', .08); this.tone(1320, .12, 'square', .08, 0, .05); break;
       case 'warn': this.tone(240, .12, 'sawtooth', .08); this.tone(240, .12, 'sawtooth', .08, 0, .16); break;
       // 技の音（人ごと）
       // おやすみ（宿）：ゆっくり 下りて 落ち着く 自作の ふし（約3秒）
@@ -5106,6 +5111,8 @@ const Say = {
   // 英語の声：一覧が まだ 空の時は「分からない」（undefined）として、そのまま 読ませてみる。一覧に 英語が 1つも 無ければ null
   voice(s) { let vs = []; try { vs = s.getVoices() || []; } catch (e) { } if (!vs.length) return undefined; return vs.find(v => /^en[-_]US/i.test(v.lang || '')) || vs.find(v => /^en/i.test(v.lang || '')) || null; },
   // o（v10・ききとる用）：cap＝読み終わりの 知らせが 来ない時の 上限（ms）／startMs＝声が 始まったかを 見る時（ms）／strict＝「待ち」だけでは 鳴ったと 見なさない
+  // v12：声の 下ならし。指の 操作の 中で、音の 無い 1字を 読ませておく（iPhone などは、最初の 読み上げが 指の 操作の 中で ないと 鳴らない。ききとるを えらんだ後に まものが 先に 動く時の ため）
+  prime() { try { if (!this.can()) return false; const u = new (this.Utt || SpeechSynthesisUtterance)(' '); u.volume = 0; u.lang = 'en-US'; this.syn().speak(u); this.primed = (this.primed || 0) + 1; return true; } catch (e) { return false; } },
   speak(text, o) {
     o = o || {}; this.note = ''; this.text = text; this.ok = false; this.cut = false; if (!text) return false;
     if (!this.can()) { this.note = SAY_NG; return false; }
@@ -5216,9 +5223,9 @@ const TUTORIAL = [
   ['長老', 'まものの 頭の上に 英単語が 出る。\nそれが、やつの なくした 名前の かけらじゃ。'],
   ['長老', '4つの 方向に 日本語が ならぶ。\n正しい 意味の 方向を おすのじゃ。'],
   ['長老', 'おした 方向が、そのまま 剣の技に なる。\n▲全力斬り　▶連続斬り\n▼受け返し　◀気合ため'],
-  ['長老', 'ぴったりなら 大当たり。\nおしい 答えでも 技は 出る。'],
+  ['長老', 'ぴったりなら 大当たり。\nおしい 答えでも 技は 出る。\n★より 早く 当てれば クリティカルじゃ。'],
   ['長老', 'まちがえたり、時間が 切れると\n技が 出ない。その番は むだに なる。'],
-  ['長老', 'おまえが 2回 動くと「まものの番」じゃ。\n何を してくるかは、足もとに 先に 出る。'],
+  ['長老', '動く 順番は、右上の「次」に 出る。\nまものが 何を してくるかは、\n足もとに 先に 出る。'],
   ['長老', '▼受け返しで かまえておけば、\nまものの番を ふせいで 斬り返せる。\n「弱▲」と 出たら、▲の技が よく きく。']
 ];
 const AFTER_TUTORIAL = [
@@ -5540,7 +5547,9 @@ const Pick = {
 // v11：まものの 出方（ここの 数字だけで 変えられる）。戦いの後・場所に 入った後の rest 歩は 出ない。その後は 1歩ごとに 同じ 割合（平均の 歩数＝rest＋1/割合）
 //   草原 約24歩・草原の道 約49歩・洞 約19歩・峰 約25歩・森 約17.5歩・色のない森 約16歩
 //   elite＝出会いの うち「あらぶる まもの」（ちょっと 強い）が まじる 割合。なかまが 1人の間は eliteSolo。むれの時は 1体だけ
-const ENC = { rest: 4, road: 1 / 45, plain: 1 / 20, cave: 1 / 15, mount: 1 / 21, forest: 1 / 13.5, grey: 1 / 12, elite: 0.2, eliteSolo: 0.1, eliteHp: 1.3, eliteAtk: 1.15, eliteGold: 1.6 };
+const ENC = { rest: 4, road: 1 / 45, plain: 1 / 20, cave: 1 / 15, mount: 1 / 21, forest: 1 / 13.5, grey: 1 / 12, elite: 0.2, eliteSolo: 0.1, eliteHp: 1.3, eliteAtk: 1.15, eliteGold: 1.6,
+  // v12 ⑪ ふいうち：「気づいていない」（20%）に ならなかった 出会いの うち、この 割合で 起きる。こちらが 強いほど 起きにくい（× 1/強さの比。ambLo〜ambHi 倍）。なかまが 1人の間は ambushSolo。2回 続けては 起きない
+  ambush: { road: 0.1, plain: 0.06, cave: 0.2, mount: 0.2, forest: 0.28, grey: 0.3 }, ambushSolo: 0, ambLo: 0.5, ambHi: 1.5 };
 const Field = {
   map: null, mv: null, trail: [], sinceEnc: 0, banner: 0, flash: 0, pend: null, walkT: 0, prev: null, lock: false, nap: null, hd: null,
   // 細かい絵（v06）：地図1枚を 先に 描いて ためる。ためるのは 今いる 地図だけ（地図か ch1 が 変わったら 描き直す）
@@ -5591,13 +5600,15 @@ const Field = {
   encounter(ids, o) { this.pend = { ids, o: o || {} }; this.flash = 520; Snd.se('alert'); Input.clear(); UI.sync(); },
   // 今 いる所の 曲（草原と 森は 同じ 地図。境目には 幅を 持たせる）
   song() { const m = this.map; this.area = m.bgmAt ? m.bgmAt(G.x, this.area) : m.bgm; return this.area; },
+  // v12 ⑪：ふいうちの 起きる 割合（その 出会いの まものと、今の なかまの 強さから）
+  ambushRate(ids, el, z) { const one = G.party.length < 2, base = one ? ENC.ambushSolo : ENC.ambush[z] || 0; if (!base) return 0; const adv = Battle.advOf(ids.map((id, i) => { const d = ENEMIES[id], k = i === el && !d.boss; return { atk: d.atk * (k ? ENC.eliteAtk : 1), hp: d.hp * (d.scale ? d.scale[G.party.length - 1] : 1) * (k ? ENC.eliteHp : 1) }; })); return base * clamp(1 / adv, ENC.ambLo, ENC.ambHi); },
   onStep() {
     if (this.map.bgmAt && scene === 'field') Snd.bgm(this.song(), 1400);
     if (this.map.onStep && this.map.onStep(G.x, G.y)) return;
     if (!this.map.zone) return;
     const c = this.tileAt(G.x, G.y); this.sinceEnc++;
     let z = this.map.zone(G.x, G.y); const rate = c === '=' ? ENC.road : ENC[z] || ENC.plain;
-    if (this.sinceEnc > ENC.rest && rnd() < rate) { this.sinceEnc = 0; if (z === 'grey' && G.flags.ch1) z = 'forest'; const ids = pickGroup(z), sur = rnd() < BT.surpriseRate, el = rnd() < (G.party.length < 2 ? ENC.eliteSolo : ENC.elite) ? Math.floor(rnd() * ids.length) : -1; this.encounter(ids, { zone: z, surprise: sur, elite: el }); }       // ときどき、まものが まだ こちらに 気づいていない
+    if (this.sinceEnc > ENC.rest && rnd() < rate) { this.sinceEnc = 0; if (z === 'grey' && G.flags.ch1) z = 'forest'; const ids = pickGroup(z), sur = rnd() < BT.surpriseRate, el = rnd() < (G.party.length < 2 ? ENC.eliteSolo : ENC.elite) ? Math.floor(rnd() * ids.length) : -1, amb = !sur && !this.lastAmb && rnd() < this.ambushRate(ids, el, c === '=' ? 'road' : z); this.lastAmb = amb; this.encounter(ids, { zone: z, surprise: sur, elite: el, ambush: amb }); }       // ときどき、まものが まだ こちらに 気づいていない
   },
   update(dt) {
     G.playMs += dt; if (this.banner > 0) this.banner -= dt;
@@ -5683,7 +5694,21 @@ const BT = {                                    // 戦闘の数字（ここを�
   lisOkMs: 1500, lisMissMs: 2200,                 // 答えた後、英文・訳・正しい答えを 見せておく 長さ（ms）。0.6秒の後から 早送りできる
   lisCap: 1500, lisCapCh: 150, lisStart: 1500,    // 声：読み終わりの 知らせが 来ない時の 上限＝lisCap＋字数×lisCapCh（ms）／lisStart＝声が 始まらないと 見なす時（ms）
   lisRemMin: 1000,                              // 「もう一度 きく」の後に 残る、いちばん 短い 時間（ms）
-  lisDeadN: 2                                   // 続けて この回数 声が 始まらなかったら、次からは すぐ 字で 出す（毎問 待たせない）
+  lisDeadN: 2,                                   // 続けて この回数 声が 始まらなかったら、次からは すぐ 字で 出す（毎問 待たせない）
+  // ===== v12：戦いの 大きな 直し（数字は ここ 1か所。0 に すると その 決まりが 切れる） =====
+  // ⑨ 順番：1回りに、生きている 全員が 1回ずつ（なかまが 1人の時は soloRound 回）。次に 動く 側は「残りの 数 × 重み」の 割合で 引く
+  //    重み＝強さの比（advOf）の ordPow 乗（ordWMin〜ordWMax）。同じ 側が 続くのは なかま ordRunP 回・まもの ordRunE 回まで（回りを またいでも）
+  ordMix: 1, ordRunP: 3, ordRunE: 2, ordPow: 1, ordWMin: 0.7, ordWMax: 3, ordShow: 5, advRef: 4,          // advRef＝「同じくらい」と 見なす 生の 比（道ばたの ふつうの 戦いが およそ 3〜8・ぬしが 1〜2 なので 4）
+  // ⑩ 速さの クリティカル：ぴったり ＋ 使った 時間が 持ち時間の spdFrac 以下（入力を 受けはじめて spdMin ms の 間は 入らない＝連打の 手当て）
+  //    倍率：4つから 2倍 → ×spdMul4（3倍）／2たく・ききとる・しかける → ×spdMulX（2たく 2倍・ききとる 3.75倍・しかける 7.5倍）
+  spdFrac: 1 / 3, spdMin: 250, spdMul4: 1.5, spdMulX: 1.25,
+  // ⑪ ふいうち（割合は 05_field.js の ENC）：まもの 1体が「ひとりに」だけ 先に 動く。HP 1 は 残る
+  // 案B とっさの 守り：まものの こうげきの 前に defRate の 割合で 2たく（まもりが 0 の時だけ）。当たり＝ふせぐ（みんなへ・大技は defHalf 倍）
+  defRate: 0.3, defRateEasy: 0.12, defHalf: 0.5,
+  // 案C おこる：強い敵・あらぶる・ぬしが HP angryAt 以下で 1回。答える 時間 ×angryTime（設定の 秒より 短くは しない）・ぬしは「ひとりに」の 番が angryBig の 割合で 大技に・ほかは「みんなに」が ＋angryAll
+  angryAt: 0.5, angryTime: 0.9, angryBig: 0.35, angryAll: 0.25, angryAtk: 1,          // angryAtk＝おこった まものの こうげきの 倍率（1＝変えない。案として 用意）
+  // 案1：4つからの「まるで ちがう」にも「すき」（1＝付ける・2＝「ちがう」にも 付ける〔案として 用意〕・0＝付けない）
+  sukiFar: 1
 };
 // 時計：本当の時間で計る（コマの数では計らない）。画面が隠れている間は止まる。確かめ用に進められる（__K.advance）
 const Clock = { off: 0, hid: 0, now() { return performance.now() + this.off; } };
@@ -5698,45 +5723,103 @@ const Battle = {
     o = o || {}; PFX.clear();
     const pn = G.party.length, es = ids.map((id, i) => { let d = ENEMIES[id]; const el = o.elite === i && !d.boss && !o.tutorial;          // v11：あらぶる まもの（ちょっと 強い）。HP・こうげき・お金を 上げた 写し
       if (el) d = Object.assign({}, d, { name: d.name.replace('名なしの ', '名なしの あらぶる '), atk: Math.round(d.atk * ENC.eliteAtk), gold: Math.round((d.gold || 0) * ENC.eliteGold), elite: true });
-      const hp = Math.round(d.hp * (d.scale ? d.scale[pn - 1] : 1) * (el ? ENC.eliteHp : 1)); return { id, d, hp, max: hp, calm: 0, shake: 0, final: false, done: false, intent: null, elite: el }; });
+      const hp = Math.round(d.hp * (d.scale ? d.scale[pn - 1] : 1) * (el ? ENC.eliteHp : 1)); return { id, d, hp, max: hp, calm: 0, shake: 0, final: false, done: false, intent: null, elite: el, acts: 0, angry: false }; });
     const n = es.length, pos = n === 1 ? [[80, 110]] : n === 2 ? [[48, 100], [116, 111]] : [[34, 96], [86, 111], [138, 98]];
     es.forEach((e, i) => { e.x = pos[i][0]; e.y = pos[i][1]; if (e.d.boss) e.y = 111; });
     const introMs = o.boss ? 2000 : 1100;
-    this.B = { es, o, state: 'intro', until: Clock.now() + introMs, t0: Clock.now(), introMs, actor: -1, target: 0, guard: 0, counter: 0, buff: 0, sur: o.surprise ? 1 : 0, gold: 0, suki: [], log: [], mark: {}, itemI: 0, turn: 0, round: 0, qInRound: 0, roundN: 0, mode: '4', q: null, times: [], missed: [], ups: [], fx: [], used: {}, res: null,
+    this.B = { es, o, state: 'intro', until: Clock.now() + introMs, t0: Clock.now(), introMs, actor: -1, target: 0, guard: 0, counter: 0, buff: 0, sur: o.surprise ? 1 : 0, amb: o.ambush && !o.surprise && !o.tutorial && !o.boss ? 1 : 0, ord: [], ordSig: '', genS: '', genN: 0, planned: false, gold: 0, suki: [], log: [], mark: {}, itemI: 0, turn: 0, round: 0, mode: '4', q: null, times: [], missed: [], ups: [], fx: [], used: {}, res: null,
       msg: o.surprise ? [(n > 1 ? 'まものの むれ' : es[0].d.name) + 'を 見つけた。', 'まだ こちらに 気づいていない！'] : [(n > 1 ? 'まものの むれ' : es[0].d.name) + 'が あらわれた！'], limit: (o.tutorial ? BT.tutorialTime : OPT.time) * 1000, asked: 0, hits: 0, lv: o.lv || 1,
       zk: o.tutorial ? '' : (ZONE_KEY[o.zone] || (G.map === 'cave' ? 'c' : G.map === 'mount' ? 'm' : G.map === 'field' && G.x >= 21 ? 'f' : 'p')) };
+    if (this.B.amb) this.B.msg = [(n > 1 ? 'まものの むれ' : es[0].d.name) + 'が おそってきた！', 'ふいうち！ まものが 先に 動く'];          // v12 ⑪
     if (n > 1 && es.some(e => e.elite) && this.B.msg.length < 2) this.B.msg.push('あらぶる まものが まじっている！');
     this.B.hv = es.map(e => e.hp); this.B.pv = G.party.map(m => m.hp); this.B.cues = []; this.B.hpAt = 0;          // v06：目に見せる HP（棒が 追いかけて 減る）と、光の きっかけ
-    scene = 'battle'; Snd.bgm(o.boss ? 'boss' : 'battle'); Snd.se(o.boss ? 'encBoss' : o.surprise ? 'sneak' : 'enc'); Input.clear(); UI.sync();
+    scene = 'battle'; Snd.bgm(o.boss ? 'boss' : 'battle'); Snd.se(o.boss ? 'encBoss' : o.surprise ? 'sneak' : this.B.amb ? 'ambush' : 'enc'); Input.clear(); UI.sync();
   },
   alive() { return this.B.es.filter(e => e.hp > 0 && !e.done); },
   eliteAura(g, x, y, rad, pn) { const a = .34 + .16 * Math.sin(pn / 260), gr = g.createRadialGradient(x * S, y * S, 2 * S, x * S, y * S, rad * S); gr.addColorStop(0, 'rgba(255,70,40,' + a.toFixed(3) + ')'); gr.addColorStop(.6, 'rgba(255,120,40,' + (a * .5).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gr; g.fillRect((x - rad) * S, (y - rad) * S, rad * 2 * S, rad * 2 * S); },
   itemList() { return ITEM_IDS.filter(k => G.items[k] > 0); },
   aliveIdx() { return G.party.map((m, i) => i).filter(i => G.party[i].hp > 0); },
   wait(ms) { this.B.until = Clock.now() + ms; },
-  // まものの番で 何をするかを 先に決める（予告）
-  startRound() {
-    const B = this.B, al = this.aliveIdx(); B.round++; B.qInRound = 0; B.roundN = al.length < 2 ? BT.soloRound : al.length;
-    this.alive().forEach(e => {
-      if (e.d.boss && !e.final) { const k = B.round % 3; e.intent = k === 0 ? { type: 'big' } : k === 2 ? { type: 'all' } : { type: 'one', target: pick(al) }; }
-      else e.intent = rnd() < (e.d.all || 0) ? { type: 'all' } : { type: 'one', target: pick(al) };
-    });
+  // v12：まものが 次に 何を するか（予告）。動いた すぐ後に 次の ぶんを 決めるので、番が 来る前から いつも 見える。ぬしの 大技は 3回に 1回（ひとりに → みんなに → 大技）
+  planIntent(e) {
+    const al = this.aliveIdx(); if (!al.length || e.hp <= 0 || e.done) return;
+    if (e.d.boss && !e.final) { const k = (e.acts + 1) % 3; e.intent = k === 0 ? { type: 'big' } : k === 2 ? { type: 'all' } : e.angry && rnd() < BT.angryBig ? { type: 'big' } : { type: 'one', target: pick(al) }; }
+    else e.intent = rnd() < (e.d.all || 0) + (e.angry && !e.final ? BT.angryAll : 0) ? { type: 'all' } : { type: 'one', target: pick(al) };
+  },
+  // v12：こちらと まものの 強さの 比（1＝同じくらい。大きいほど こちらが 強い）＝「こちらが たおれるまでの 回り」÷「まものを たおすまでの 回り」。順番の かたよりと ふいうちの 起きやすさに 使う
+  advOf(es) { const ps = G.party.filter(m => m.hp > 0); if (!ps.length || !es.length) return 1; const pd = ps.reduce((a, m) => a + 6 + m.st.pow * 2, 0) * (ps.length < 2 ? BT.soloRound : 1), ph = ps.reduce((a, m) => a + maxHp(m), 0), ed = es.reduce((a, e) => a + e.atk, 0), eh = es.reduce((a, e) => a + e.hp, 0); return (ph / ed) / (eh / pd) / BT.advRef; },
+  advNow() { return this.advOf(this.alive().map(e => ({ atk: e.d.atk, hp: e.max }))); },
+  // v12 ⑨：順番の 列（B.ord）。{s:'p',i}＝なかま／{s:'e',i}＝まもの／{s:'r'}＝回りの 境目
+  ordOk(x) { const B = this.B; return x.s === 'p' ? !!G.party[x.i] && G.party[x.i].hp > 0 : x.s === 'e' ? B.es[x.i].hp > 0 && !B.es[x.i].done : false; },
+  ordLive() { return this.B.ord.filter(x => this.ordOk(x)); },
+  ordSigNow() { const B = this.B; return this.aliveIdx().join('') + '|' + B.es.map((e, i) => e.hp > 0 && !e.done ? i : '').join(''); },
+  ordRound() {
+    const B = this.B, al = this.aliveIdx(), es = B.es.map((e, i) => i).filter(i => B.es[i].hp > 0 && !B.es[i].done); let ps = al.length < 2 ? Array(BT.soloRound).fill(al[0]) : al.slice();
+    if (B.o.tutorial || !BT.ordMix) { ps.forEach(i => B.ord.push({ s: 'p', i })); es.forEach(i => B.ord.push({ s: 'e', i })); B.genS = 'e'; B.genN = es.length; return; }          // 練習の 戦いは 前の 決まりの まま（なかまが 動いてから まもの）
+    // 並びを 1つ 作る（bad＝上限を こえて 同じ 側が 続いた 数）。上限を こえない 並びが 出るまで、何回か 引き直す
+    // 続きの 上限：なかま ordRunP 回・まもの ordRunE 回。人数の 比が 大きい時（4人 対 ぬし 1体 など）は、その 比 ＋1 まで ゆるめる（いつも 同じ 並びに ならない ため）
+    const capNP = Math.max(BT.ordRunP, Math.ceil(ps.length / es.length) + 1), capNE = Math.max(BT.ordRunE, Math.ceil(es.length / ps.length));
+    const w = clamp(Math.pow(this.advNow(), BT.ordPow), BT.ordWMin, BT.ordWMax), make = () => {
+      const pq = shuffle(ps.slice()), eq = shuffle(es.slice()), out = []; let gs = B.genS, gn = B.genN, bad = 0;
+      while (pq.length || eq.length) {
+        let side; const capP = gs === 'p' && gn >= capNP, capE = gs === 'e' && gn >= capNE;
+        if (!pq.length) { side = 'e'; if (capE) bad++; } else if (!eq.length) { side = 'p'; if (capP) bad++; }
+        else if (capP) side = 'e'; else if (capE) side = 'p';
+        else side = rnd() < pq.length * w / (pq.length * w + eq.length) ? 'p' : 'e';
+        if (side === gs) gn++; else { gs = side; gn = 1; }
+        out.push(side === 'p' ? { s: 'p', i: pq.shift() } : { s: 'e', i: eq.shift() });
+      }
+      return { out, gs, gn, bad };
+    };
+    let best = make(); for (let k = 0; k < 12 && best.bad > 0; k++) { const c = make(); if (c.bad < best.bad) best = c; }
+    best.out.forEach(x => B.ord.push(x)); B.genS = best.gs; B.genN = best.gn;
+  },
+  // 列を 先まで 作っておく（右上の 印の ぶん）。だれかが たおれた・起きた時は、今の 回りの 残りは そのまま、先の 回りを 作り直す
+  ordFill() { const B = this.B, sig = this.ordSigNow(); if (B.ordSig !== sig) { const k = B.ord.findIndex(x => x.s === 'r'); if (k >= 0) B.ord.length = k; B.ordSig = sig; } let n = 0; while (this.ordLive().length < BT.ordShow + 1 && n++ < 8) { if (!this.aliveIdx().length || !this.alive().length) break; B.ord.push({ s: 'r' }); this.ordRound(); } },
+  // 戦いの 始まり：予告を 決めて、列を 作る。まものが 気づいていない時は、なかまが 先
+  begin() {
+    const B = this.B; if (!B.planned) { B.planned = true; this.alive().forEach(e => this.planIntent(e)); } this.ordFill();
+    if (B.sur) { const k = B.ord.findIndex(x => x.s === 'p'), f0 = B.ord.findIndex(x => x.s !== 'r'); if (f0 >= 0 && k > f0) { const p = B.ord.splice(k, 1)[0]; B.ord.splice(f0, 0, p); } }
+    this.nextTurn();
+  },
+  // 次に 動く人へ：なかま＝問いを 出す／まもの＝（ときどき とっさの 守りの 2たくを はさんで）こうげき
+  nextTurn() {
+    const B = this.B; let x = null, n = 0;
+    while (n++ < 80) { this.ordFill(); const y = B.ord.shift(); if (!y) break; if (y.s === 'r') { B.round++; continue; } if (this.ordOk(y)) { x = y; break; } }
+    this.ordFill();
+    if (!x || x.s === 'p') { B.actor = x ? x.i : (this.aliveIdx()[0] || 0); this.nextQ(); return; }
+    const e = B.es[x.i]; if (this.defWant(e)) this.askDef(e); else this.enemyPhase([e]);
+  },
+  // 案B とっさの 守り：出すか どうか（まもりが ある時・目が くらんでいる時・練習では 出さない。始めの里の 近くと なかまが 1人の時は 少なめ）
+  defWant(e) { const B = this.B; if (B.o.tutorial || B.guard > 0 || !e.intent || e.intent.type === 'stun') return false; const p = G.party.length < 2 || (B.o.zone === 'plain' && !B.o.boss) ? BT.defRateEasy : BT.defRate; return p > 0 && rnd() < p; },
+  askDef(e) {
+    const B = this.B, w = this.pickWord(), ds = shuffle(DIRS.slice()).slice(0, 2), slots = {}, tm = this.rollTime(); slots[ds[0]] = { tier: 'A', text: w[TIER_IX.A] }; slots[ds[1]] = { tier: 'C', text: w[TIER_IX.C] };
+    B.target = B.es.indexOf(e); const tg = e.intent.type === 'one' && G.party[e.intent.target] && G.party[e.intent.target].hp > 0 ? e.intent.target : -1; if (tg >= 0) B.actor = tg; else if (!G.party[B.actor] || G.party[B.actor].hp <= 0) B.actor = this.aliveIdx()[0] || 0;
+    B.q = { w, slots, two: true, def: true, e, sur: false }; B.msg = [this.ename(e) + 'が 来る！ とっさに まもれ']; B.state = 'ask'; B.tMax = tm; B.barMax = B.limit * BT.timeMax; B.lockUntil = Clock.now() + BT.lock; B.deadline = B.lockUntil + tm; B.asked++; B.defs = (B.defs || 0) + 1; B.res = null; Input.clear(); Snd.se('warn'); UI.sync();
+  },
+  chooseDef(dir) {
+    const B = this.B, q = B.q, slot = dir ? q.slots[dir] : null, tier = slot ? slot.tier : 'T', word = q.w[0], bk = G.book[word] || (G.book[word] = { ok: 0, ng: 0 }), ok = tier === 'A';
+    if (ok) { bk.ok++; this.seen(word, 2); Rev.hit(word); } else { bk.ng++; Rev.miss(word); this.seen(word, 0); }
+    Input.clear(); this.enemyPhase([q.e], { def: ok ? 1 : -1, word: word + ' ＝ ' + q.w[2], tier }); return true;
   },
   // 時間で進む場面の「次」
   next() {
     const B = this.B;
     // v06：先へ 進む時、まだ 出ていない 光・音・数字が あれば ここで 出して、HP の棒も 追いつかせる（早送りしても 取りこぼさない）
     if (B.cues && B.cues.length) { const cs = B.cues; B.cues = []; cs.forEach(c => c.f()); } { const nw = Clock.now(); B.fx.forEach(f => { if (nw < f.t0) { f.t = 0; f.t0 = nw; } }); B.hpAt = 0; }          // 外れて 止まっていた：先へ 進む時に 読むのを やめる
-    if (B.state === 'intro') { if (G.flags.tut && !B.o.tutorial) { B.state = 'choose'; B.msg = [B.sur ? 'まだ こちらに 気づいていない！' : 'どう たたかう？']; UI.sync(); } else { this.startRound(); this.nextQ(); } return; }
+    if (B.state === 'intro') {
+      // v12 ⑪ ふいうち：えらぶ 前に、まもの 1体が「ひとりに」だけ 先に 動く（みんなへの こうげき・大技は 出さない）
+      if (B.amb === 1) { B.amb = 2; B.planned = true; this.alive().forEach(e => this.planIntent(e)); const e = pick(this.alive()); e.intent = { type: 'one', target: pick(this.aliveIdx()) }; if (this.defWant(e)) this.askDef(e); else this.enemyPhase([e]); return; }
+      this.afterIntro(); return; }
     if (B.state === 'resolve' || B.state === 'enemy') {
       if (!G.party.some(m => m.hp > 0)) { B.state = 'lose'; B.resLock = Clock.now() + BT.resLock; this.endList(); B.msg = [(G.party.length > 1 ? 'みんな ' : '') + 'たおれてしまった…']; Snd.se('lose'); Snd.bgm(null); UI.sync(); return; }
       if (!this.alive().length) { this.win(); return; }
-      if (B.state === 'resolve' && B.qInRound >= B.roundN) { this.enemyPhase(); return; }
-      if (B.state === 'enemy') this.startRound();
-      this.nextQ(); return;
+      if (B.amb === 2) { B.amb = 3; this.afterIntro(); return; }
+      this.nextTurn(); return;
     }
   },
-  setMode(md) { const B = this.B; if (!B || B.state !== 'choose') return; B.mode = md === 'i' || md === '2' || md === 'l' ? md : '4'; OPT.mode = B.mode; saveOpt(); Snd.se(B.mode === 'i' ? 'modeI' : B.mode === '2' ? 'mode2' : B.mode === 'l' ? 'modeL' : 'mode4'); this.startRound(); this.nextQ(); },
+  afterIntro() { const B = this.B; if (G.flags.tut && !B.o.tutorial) { B.state = 'choose'; B.msg = [B.sur ? 'まだ こちらに 気づいていない！' : B.amb ? 'ふいうちを うけた！ どう たたかう？' : 'どう たたかう？']; UI.sync(); } else this.begin(); },
+  setMode(md) { const B = this.B; if (!B || B.state !== 'choose') return; B.mode = md === 'i' || md === '2' || md === 'l' ? md : '4'; OPT.mode = B.mode; saveOpt(); Snd.se(B.mode === 'i' ? 'modeI' : B.mode === '2' ? 'mode2' : B.mode === 'l' ? 'modeL' : 'mode4'); this.begin(); const B2 = this.B; if (B2 && B2.mode === 'l' && OPT.sound && !this.noVoice && !(B2.state === 'ask' && B2.q && B2.q.lis)) Say.prime(); },
   // ---- v10：ききとる ----
   lisDead: 0, noVoice: false,                    // lisDead＝続けて 声が 始まらなかった 回数・noVoice＝確かめ用（声を 使わない）
   // 字で 出すか：せっていが「字」・音が「なし」・この機械では 読めない・続けて 始まらなかった
@@ -5753,7 +5836,8 @@ const Battle = {
   lisAgain() { const B = this.B; if (!B || B.state !== 'ask' || !B.q.lis || !OPT.sound || this.noVoice) return; this.lisSay(false); },
   lisShow() { const B = this.B; if (!B || B.state !== 'ask' || !B.q.lis || B.q.text) return; B.q.text = true; Snd.se('move'); UI.sync(); },
   // その問の時間（ms）。1問ごとに ばらつく。練習は ばらつかない
-  rollTime() { const B = this.B; if (B.o.tutorial) return B.limit; return Math.round(B.limit * (BT.timeMin + (BT.timeMax - BT.timeMin) * rnd())); },
+  rollTime() { const B = this.B; if (B.o.tutorial) return B.limit; let t = Math.round(B.limit * (BT.timeMin + (BT.timeMax - BT.timeMin) * rnd())); if (BT.angryTime < 1 && this.anyAngry()) t = Math.max(B.limit, Math.round(t * BT.angryTime)); return t; },          // v12 案C：おこった まものが いる間は 1割 短い（設定の 秒より 短くは ならない）
+  anyAngry() { return this.B.es.some(e => e.angry && e.hp > 0 && !e.done); },
   // その戦いで 出る単語：どこでも出る語 ＋ その場所の語
   pool() { const B = this.B, lv = B.lv; return WORDS.filter(w => w[6] <= lv && !BOSS_WORDS[w[0]] && (!w[7] || w[7] === B.zk)); },
   // v05：強い敵が いる戦いか（練習の戦いは 入れない）
@@ -5794,7 +5878,7 @@ const Battle = {
     B.used[it[4]] = 1; RECENT.add('i', it[4]); RECENT.add('w', it[4]); return it; },
   idiomStep() { const q = this.B.q, i = q.step, pr = shuffle([{ text: q.it[1][i], ok: true }, { text: q.it[2][i], ok: false }]); q.slots = { left: pr[0], right: pr[1] }; },
   nextQ() {
-    const B = this.B; let a = B.actor; for (let n = 0; n < G.party.length; n++) { a = (a + 1) % G.party.length; if (G.party[a].hp > 0) break; } B.actor = a;
+    const B = this.B, a = B.actor;          // v12：だれの 番かは 順番の 列（nextTurn）が 決める
     B.target = B.es.findIndex(e => e.hp > 0 && !e.done); const e = B.es[B.target], m = G.party[a]; let tm = this.rollTime(), barMax = B.o.tutorial ? B.limit : B.limit * BT.timeMax;
     if (B.mode === 'l' && !e.final) {
       // ききとる：答えの 4つを でたらめな 方向に 置く。どの方向を おしても 同じ 一撃（方向の 技は 出ない）
@@ -5824,13 +5908,15 @@ const Battle = {
   hurtEnemy(e, d, crit, r) {
     e.hp -= d; e.shake = 300; this.num(e.x, e.y - (e.d.boss ? 70 : 46), String(d), crit ? '#ffe066' : '#ffffff');
     if (e.hp <= 0) { if (e.d.last && !e.final) { e.hp = 1; e.final = true; e.intent = { type: 'one', target: pick(this.aliveIdx()) }; r.finalStart = e; } else this.calm(e, r); }
+    // v12 案C：強い敵・あらぶる・ぬしは、HP が 半分を 切ると 1回だけ おこる
+    else if (BT.angryAt > 0 && !e.angry && !e.final && e.hp <= e.max * BT.angryAt && (e.d.boss || e.d.strong || e.elite) && !this.B.o.tutorial) { e.angry = true; r.angry = e; r.lines.push(this.ename(e) + 'が おこった！ 時間が 短くなる'); }
   },
   wmul(x, k) { return (x.d.weak === k ? BT.weakMul : 1) * (x.d.hard === k ? BT.hardMul : 1); },
   grow(m, A, n) { const B = this.B; m.use[A.k] += n; const need = 4 + m.lv[A.k] * 3; if (m.use[A.k] >= need) { m.use[A.k] -= need; m.lv[A.k]++; m.st[A.st]++; if (A.st === 'vit') m.hp += 6; B.ups.push(NM[m.id] + 'の ' + A.stName + 'が 1 あがった'); } },
   // 技を出す。head＝先頭の言葉（ぴったり！／おしい！／あたり！）
   act(dir, crit, mi, e, r, head) {
-    const B = this.B, A = ACTS[dir], m = G.party[mi], id = m.id, bm = 1 + BT.buffStep * B.buff, name = NM[id], cm = crit ? BT.critMul : r.two ? BT.twoMul : 1, jit = () => 0.9 + rnd() * 0.2, sn = skn(m, dir);
-    head = head || (crit ? 'ぴったり！ ' : 'おしい！ '); r.who = id; r.kind = A.k;
+    const B = this.B, A = ACTS[dir], m = G.party[mi], id = m.id, bm = 1 + BT.buffStep * B.buff, name = NM[id], sp = r.spd ? 1 : 0, cm = crit ? BT.critMul * (sp ? BT.spdMul4 : 1) : r.two ? BT.twoMul * (sp ? BT.spdMulX : 1) : 1, jit = () => 0.9 + rnd() * 0.2, sn = skn(m, dir);
+    head = head || (sp ? 'クリティカル！ ' : crit ? 'ぴったり！ ' : 'おしい！ '); r.who = id; r.kind = A.k;
     if (A.k === 'w') {
       // ▲：1体に。ハル＝全力斬り（1.3倍）／ミオ＝ねらい矢（弱点が 3倍）／リツ＝二刀（0.6倍を 2回）／ガント＝かち割り（かたい相手にも そのまま通る）
       let wk = this.wmul(e, 'w'); if (id === 'gant' && wk < 1) wk = 1; if (id === 'mio' && wk > 1) wk = 3;
@@ -5847,12 +5933,12 @@ const Battle = {
       r.se = r.se || (id === 'hal' ? 'double' : id === 'mio' ? 'rain' : id === 'gant' ? 'smash' : 'blind'); r.spark = al;
     } else if (A.k === 'd') {
       // ▼：まもり。ハル＝受け返し（ふせいだら 返し斬り）／ミオ＝手当て（みんなを 回復）／リツ＝かく乱（小銭）／ガント＝大盾（＋1 多い）
-      const add = (crit ? 2 : 1) + (id === 'gant' ? 1 : 0); B.guard = Math.min(BT.guardMax, B.guard + add);
+      const add = (crit ? 2 : 1) + sp + (id === 'gant' ? 1 : 0); B.guard = Math.min(BT.guardMax, B.guard + add);
       if (id === 'hal') B.counter = Math.min(B.guard, B.counter + (crit ? 2 : 1));
-      if (id === 'mio') { const pct = (BT.healBase + m.st.spi * BT.healSpi) * (crit ? 1.5 : 1); G.party.forEach((p, i) => { if (p.hp > 0) { const h = Math.round(maxHp(p) * pct); p.hp = Math.min(maxHp(p), p.hp + h); const ps = this.memberPos(i); this.num(ps.x + 16, ps.y, '+' + h, '#8aff9a'); } }); }
+      if (id === 'mio') { const pct = (BT.healBase + m.st.spi * BT.healSpi) * (crit ? 1.5 : 1) * (sp ? BT.spdMulX : 1); G.party.forEach((p, i) => { if (p.hp > 0) { const h = Math.round(maxHp(p) * pct); p.hp = Math.min(maxHp(p), p.hp + h); const ps = this.memberPos(i); this.num(ps.x + 16, ps.y, '+' + h, '#8aff9a'); } }); }
       if (id === 'ritsu') { const g = crit ? 4 : 2; B.gold += g; r.lines.push('小銭を ' + g + ' ひろった'); }
       r.lines.unshift(head + name + 'の ' + sn + (id === 'hal' ? '（かまえた）' : '')); r.se = id === 'mio' ? 'sHeal' : 'sGuard';
-    } else { B.buff = Math.min(BT.buffMax, B.buff + (crit ? 2 : 1) + (id === 'gant' ? 1 : 0)); r.lines.unshift(head + name + 'の ' + sn); r.se = 'buff'; }
+    } else { B.buff = Math.min(BT.buffMax, B.buff + (crit ? 2 : 1) + sp + (id === 'gant' ? 1 : 0)); r.lines.unshift(head + name + 'の ' + sn); r.se = 'buff'; }
     this.grow(m, A, crit ? 2 : 1);
   },
   // まもりが 1つ ふせいだ時：ハルが かまえていれば 返し斬り
@@ -5872,41 +5958,51 @@ const Battle = {
     r.lines.unshift(head + this.ename(e) + 'の ' + (heavy ? '強い こうげき' : 'こうげき')); r.se = heavy ? 'big' : 'hurt'; r.lunge = [e]; r.victim = [mi]; B.hits++;
   },
   // まものの番：予告どおりに動く。まもり1つで、1体ぶんの攻撃を まるごと ふせぐ
-  enemyPhase() {
-    const B = this.B, r = { lines: [], lunge: [], victim: [], t0: Clock.now() }; let blocked = 0, big = false, hit = false, ctr = 0, stun = 0, suki = 0;
-    this.alive().forEach(e => {
-      const it = e.intent || { type: 'one', target: pick(this.aliveIdx()) }; let half = 1; if (it.type === 'stun') { stun++; return; }
+  enemyPhase(list, o) {
+    if (!list) list = this.B.es.filter(e => e.hp > 0 && !e.done);          // 引数 無し＝生きている まもの 全部（前の 版の 呼び方）
+    o = o || {}; const B = this.B, amb = B.amb === 2, nm = list.length === 1 ? this.ename(list[0]) : 'まもの', r = { lines: [], lunge: [], victim: [], t0: Clock.now() }; let blocked = 0, big = false, hit = false, ctr = 0, stun = 0, suki = 0, def = 0;
+    list.forEach(e => {
+      const it = e.intent || { type: 'one', target: pick(this.aliveIdx()) }; let half = 1; e.acts++; if (it.type === 'stun') { stun++; return; }
       const unSuki = () => { if (it.type === 'one') B.suki[it.target] = false; else B.suki = []; };          // まもりが まるごと ふせいだ こうげきが ねらっていた人の「すき」は 消える
-      if (it.type === 'big') { if (B.guard >= 2) { B.guard -= 2; blocked += 2; unSuki(); if (this.counterHit(e, r)) ctr++; return; } if (B.guard === 1) { B.guard = 0; blocked++; half = 0.5; } }
+      if (o.def === 1) { def++; if (it.type === 'one') { unSuki(); return; } if (it.type === 'big') big = true; half = BT.defHalf; }          // v12 案B：とっさに ふせいだ（ひとりに＝まるごと／みんなへ・大技＝半分）
+      else if (it.type === 'big') { if (B.guard >= 2) { B.guard -= 2; blocked += 2; unSuki(); if (this.counterHit(e, r)) ctr++; return; } if (B.guard === 1) { B.guard = 0; blocked++; half = 0.5; } }
       else if (B.guard > 0) { B.guard--; blocked++; unSuki(); if (this.counterHit(e, r)) ctr++; return; }
       const al = this.aliveIdx(); if (!al.length) return; r.lunge.push(e); hit = true;
-      const dmg = (i, mul) => { const m = G.party[i]; if (m.hp <= 0) return; if (B.suki[i]) { mul *= BT.sukiMul; B.suki[i] = false; suki++; } const d = Math.max(1, Math.round(e.d.atk * mul * (0.9 + rnd() * 0.2))); m.hp = Math.max(0, m.hp - d); const ps = this.memberPos(i); this.num(ps.x + 16, ps.y - r.victim.filter(v => v === i).length * 10, '-' + d, mul > 1.1 ? '#ff5a4a' : '#ffb0a0'); r.victim.push(i); B.hits++; };
-      if (it.type === 'one') dmg(G.party[it.target] && G.party[it.target].hp > 0 ? it.target : pick(al), BT.oneMul); else { if (it.type === 'big') big = true; al.forEach(i => dmg(i, it.type === 'big' ? BT.bigMul * half : BT.allMul)); }
+      const dmg = (i, mul) => { const m = G.party[i]; if (m.hp <= 0) return; if (B.suki[i]) { mul *= BT.sukiMul; B.suki[i] = false; suki++; } const d = Math.max(1, Math.round(e.d.atk * mul * (e.angry ? BT.angryAtk : 1) * (0.9 + rnd() * 0.2))); m.hp = Math.max(amb ? Math.min(1, m.hp) : 0, m.hp - d); const ps = this.memberPos(i); this.num(ps.x + 16, ps.y - r.victim.filter(v => v === i).length * 10, '-' + d, mul > 1.1 ? '#ff5a4a' : '#ffb0a0'); r.victim.push(i); B.hits++; };
+      if (it.type === 'one') dmg(G.party[it.target] && G.party[it.target].hp > 0 ? it.target : pick(al), BT.oneMul); else { if (it.type === 'big') big = true; al.forEach(i => dmg(i, (it.type === 'big' ? BT.bigMul : BT.allMul) * half)); }
     });
-    B.res = r; B.msg = [big ? 'まものの番！ 大技が 来た！' : 'まものの番！']; if (blocked) B.msg.push('まもりが ' + blocked + '回 ふせいだ' + (ctr ? '。ハルの 返し斬り！' : '')); B.counter = Math.min(B.counter, B.guard);
+    list.forEach(e => this.planIntent(e));          // v12：次の 予告を すぐ 出す
+    r.title = amb ? 'ふいうち！' : o.def === 1 ? 'ふせいだ！' : nm.length <= 4 ? nm + 'の番！' : 'まものの番！'; r.def = o.def || 0;
+    B.res = r; B.msg = [amb ? 'ふいうち！ ' + nm + 'が 先に 動いた' : big ? nm + 'の番！ 大技が 来た！' : nm + 'の番！']; if (blocked) B.msg.push('まもりが ' + blocked + '回 ふせいだ' + (ctr ? '。ハルの 返し斬り！' : '')); B.counter = Math.min(B.counter, B.guard);
     // 下の窓は 3行まで。大事な順に 入れる
-    const more = []; if (suki) more.push('すきを つかれた！（' + BT.sukiMul + '倍）'); if (r.finalStart) more.push('あと ひといき！'); r.lines.forEach(s => more.push(s)); if (big && blocked && hit) more.push('大技は 半分に おさえた'); if (stun) more.push('目が くらんで 動けない まものが いる'); if (!hit && blocked && !ctr) more.push('だれも きずつかなかった'); more.forEach(s => { if (B.msg.length < 3) B.msg.push(s); });
+    const more = []; if (o.def === 1) more.push(hit ? 'とっさに 半分に おさえた！' : 'とっさに ふせいだ！'); else if (o.def === -1) more.push((o.tier === 'T' ? '時間ぎれ！ ' : 'はずれ！ ') + 'ふせげなかった'); if (o.word) more.push(o.word); if (suki) more.push('すきを つかれた！（' + BT.sukiMul + '倍）'); if (r.finalStart) more.push('あと ひといき！'); r.lines.forEach(s => more.push(s)); if (big && blocked && hit) more.push('大技は 半分に おさえた'); if (amb && r.victim.length) more.push('（ふいうちでは たおれない）'); if (stun) more.push('目が くらんで 動けない まものが いる'); if (!hit && blocked && !ctr) more.push('だれも きずつかなかった'); more.forEach(s => { if (B.msg.length < 3) B.msg.push(s); });
     r.big = big; r.block = blocked; if (HD.plan) HD.plan(this, B, r, 'enemy');          // v06：見せ方（当たる瞬間に 光と音）
     { const lv = r.lunge.some(e => e.d.boss) ? 'B' : r.lunge.some(e => this.strong(e)) ? 'S' : '', se = hit ? (big || lv === 'B' ? 'big' : lv === 'S' ? 'hurtS' : 'hurt') : ctr ? 'counter' : 'eBlock'; r.seStart = hit ? 'eStart' + lv : ''; r.seHit = se; if (r.seStart) Snd.se(r.seStart);          /* v11：まものの こうげき＝動き出しの 低い音 ＋ 当たりの 重い音（弱い・強い・ぬし／大技で 分ける） */
-      if (r.hit) B.cues.push({ t: r.hit, f: () => Snd.se(se) }); else Snd.se(se); } B.state = 'enemy'; this.wait(r.dur || BT.enemyMs); UI.sync();
+      if (r.hit) B.cues.push({ t: r.hit, f: () => Snd.se(se) }); else Snd.se(se); }
+    if (r.angry) B.cues.push({ t: (r.hit || 0) + 220, f: () => Snd.se('angry') }); if (o.def === 1) Snd.se('defOk');
+    if (o.def === -1) { r.miss = true; r.dur = Math.max((r.hit || 0) + 700, BT.missMs); }          // とっさの 守りを 外した：正しい 答えを 読める間 見せる
+    B.state = 'enemy'; this.wait(r.dur || BT.enemyMs); UI.sync();
   },
   // 答える（dir＝null は時間ぎれ）
   choose(dir) {
     const B = this.B, q = B.q; if (B.state !== 'ask') return false; const slot = dir ? q.slots[dir] : null; if (dir && !slot) return false;
+    if (q.def) return this.chooseDef(dir);          // v12 案B：とっさの 守り（技の 番では ない）
     const e = B.es[B.target], mi = B.actor, m = G.party[mi], r = { dir, lines: [], dur: BT.resolveMs, t0: Clock.now() }; let miss = false, sayText = '';
+    // v12 ⑩：使った 時間（読み上げの 間は 0・「もう一度 きく」の後は 続きから）。持ち時間の 3分の1 以下なら 速い
+    const used = q.lis && q.playing ? B.tMax - q.rem : B.tMax - (B.deadline - r.t0), fast = BT.spdMul4 > 1 && !!slot && used <= B.tMax * BT.spdFrac && r.t0 - B.lockUntil >= BT.spdMin;
     if (q.lis) {
       // v10：ききとる。当たり＝1体に 強めの 一撃／外れ・時間ぎれ＝不発で「すき」（v11）。答えた後に 英文・訳・正しい答えを 出す
       const key = 'l:' + q.it.id; Say.stop(); q.playing = false; r.lis = q.it; r.lisOk = !!(slot && slot.ok);
-      if (r.lisOk) { Rev.hit(key); this.seen(key, 2); const wk = this.wmul(e, 'w'); this.hurtEnemy(e, Math.max(1, Math.round((6 + m.st.pow * 2) * BT.lisMul * (1 + BT.buffStep * B.buff) * wk * (0.9 + rnd() * 0.2))), true, r); r.lines.unshift('ききとった！ ' + NM[m.id] + 'の 強い 一撃' + (wk > 1 ? '（弱点！）' : wk < 1 ? '（かたい…）' : '')); r.se = r.se || 'lisHit'; r.slash = e; r.who = m.id; r.kind = 'w'; r.tier = 'A'; this.grow(m, ACTS.up, 2); }
+      if (r.lisOk) { Rev.hit(key); this.seen(key, 2); const wk = this.wmul(e, 'w'); r.spd = fast; this.hurtEnemy(e, Math.max(1, Math.round((6 + m.st.pow * 2) * BT.lisMul * (fast ? BT.spdMulX : 1) * (1 + BT.buffStep * B.buff) * wk * (0.9 + rnd() * 0.2))), true, r); r.lines.unshift((fast ? 'クリティカル！ ' + NM[m.id] + 'の 会心の 一撃' : 'ききとった！ ' + NM[m.id] + 'の 強い 一撃') + (wk > 1 ? '（弱点！）' : wk < 1 ? '（かたい…）' : '')); r.se = r.se || 'lisHit'; r.slash = e; r.who = m.id; r.kind = 'w'; r.tier = 'A'; this.grow(m, ACTS.up, 2); }
       else { miss = true; Rev.miss(key); this.seen(key, 0); this.fumble(mi, r, slot ? 'はずれ！ ' : '時間ぎれ！ ', true); }
       if (r.finalStart) r.lines.push('あと ひといき！');
     } else if (q.idiom) {
       const key = q.it[1].join(' '), bk = G.idi[key] || (G.idi[key] = { ok: 0, ng: 0 });
       if (slot && slot.ok) {
-        q.built.push(slot.text); q.step++; Snd.se('ok');
+        q.built.push(slot.text); q.step++; Snd.se('ok'); q.fastAll = q.fastAll !== false && fast;          // v12 ⑩：3語とも 速い時だけ
         if (q.step < 3) { this.idiomStep(); B.lockUntil = Clock.now() + BT.idiomLock; B.deadline = B.lockUntil + B.tMax; B.asked++; Input.clear(); UI.sync(); return true; }
-        bk.ok++; Rev.hit('i:' + key); this.seen('i:' + key, 2); const wk = this.wmul(e, 'w'); this.hurtEnemy(e, Math.max(1, Math.round((6 + m.st.pow * 2) * BT.idiomMul * (1 + BT.buffStep * B.buff) * wk * (0.9 + rnd() * 0.2))), true, r);
-        B.guard = Math.min(BT.guardMax, B.guard + 1); r.lines.unshift('3語 そろった！ ' + NM[m.id] + 'の 特大の一撃'); r.lines.push('まものが ひるんだ（まもり +1）'); r.se = r.se || 'idiHit'; r.slash = e; r.who = m.id; r.kind = 'i'; this.grow(m, ACTS.up, 2);
+        bk.ok++; Rev.hit('i:' + key); this.seen('i:' + key, 2); const wk = this.wmul(e, 'w'); r.spd = q.fastAll === true; this.hurtEnemy(e, Math.max(1, Math.round((6 + m.st.pow * 2) * BT.idiomMul * (r.spd ? BT.spdMulX : 1) * (1 + BT.buffStep * B.buff) * wk * (0.9 + rnd() * 0.2))), true, r);
+        B.guard = Math.min(BT.guardMax, B.guard + 1); r.lines.unshift(r.spd ? 'クリティカル！ 3語 そろった 特大の一撃' : '3語 そろった！ ' + NM[m.id] + 'の 特大の一撃'); r.lines.push('まものが ひるんだ（まもり +1）'); r.se = r.se || 'idiHit'; r.slash = e; r.who = m.id; r.kind = 'i'; this.grow(m, ACTS.up, 2);
       } else {
         bk.ng++; miss = true; sayText = key; Rev.miss('i:' + key); this.seen('i:' + key, 0);
         this.fumble(mi, r, slot ? 'はずれ！ ' : '時間ぎれ！ ', true);
@@ -5916,18 +6012,18 @@ const Battle = {
       const tier = slot ? slot.tier : 'T', word = q.w[0], bk = G.book[word] || (G.book[word] = { ok: 0, ng: 0 }); r.tier = tier; r.two = !!q.two;
       if (tier === 'A' || tier === 'B') {
         bk.ok++; this.seen(word, tier === 'A' ? 2 : 1); if (tier === 'A') Rev.hit(word);          // ぴったりの時だけ 段を進める（おしい は 進めない）
-        if (q.final) { r.lines.push((tier === 'A' ? 'ぴったり！ ' : 'おしい！ ') + '名前を かえした'); this.calm(e, r); } else if (q.two) this.act(dir, false, mi, e, r, 'あたり！ '); else this.act(dir, tier === 'A', mi, e, r);
+        if (q.final) { r.lines.push((tier === 'A' ? 'ぴったり！ ' : 'おしい！ ') + '名前を かえした'); this.calm(e, r); } else { r.spd = fast && tier === 'A'; if (q.two) this.act(dir, false, mi, e, r, r.spd ? 'クリティカル！ ' : 'あたり！ '); else this.act(dir, tier === 'A', mi, e, r); }
       } else {
         bk.ng++; miss = true; sayText = word; Rev.miss(word); this.seen(word, 0);
-        this.fumble(mi, r, tier === 'T' ? '時間ぎれ！ ' : q.two ? 'はずれ！ ' : tier === 'C' ? 'ちがう！ ' : 'まるで ちがう！ ', false);
+        this.fumble(mi, r, tier === 'T' ? '時間ぎれ！ ' : q.two ? 'はずれ！ ' : tier === 'C' ? 'ちがう！ ' : 'まるで ちがう！ ', !!BT.sukiFar && (tier === 'D' || (BT.sukiFar > 1 && tier === 'C')) && !q.two && !q.final);          // v12 案1：でたらめに おすと「すき」
       }
       if (r.finalStart) r.lines.push('あと ひといき！');
       r.lines.push(word + ' ＝ ' + q.w[2]);
     }
     if (q.sur) { B.sur = 0; r.lines.splice(1, 0, 'まものが こちらに 気づいた！'); r.notice = true; }
-    B.res = r; B.msg = r.lines.length > 3 ? [r.lines[0], r.lines[r.lines.length - 2], r.lines[r.lines.length - 1]].filter((s, i, a) => a.indexOf(s) === i) : r.lines.slice(0, 3); B.turn++; B.qInRound++;
+    B.res = r; B.msg = r.lines.length > 3 ? [r.lines[0], r.lines[r.lines.length - 2], r.lines[r.lines.length - 1]].filter((s, i, a) => a.indexOf(s) === i) : r.lines.slice(0, 3); B.turn++;
     if (HD.plan) HD.plan(this, B, r, 'act');          // v06：見せ方（当たる瞬間 r.hit に 光・音・数字・HP）
-    if (r.se && !r.hit) Snd.se(r.se); if (r.notice) Snd.se('notice'); B.state = 'resolve';
+    if (r.se && !r.hit) Snd.se(r.se); if (r.notice) Snd.se('notice'); if (r.spd) { if (r.hit) B.cues.push({ t: r.hit, f: () => Snd.se('spdCrit') }); else Snd.se('spdCrit'); } if (r.angry) B.cues.push({ t: (r.hit || 0) + 220, f: () => Snd.se('angry') }); B.spds = (B.spds || 0) + (r.spd ? 1 : 0); B.state = 'resolve';
     // v09：外れ・時間ぎれでも 止めない。答えの行（英単語 ＝ 訳）を 読める間だけ 見せて、自動で 次へ（決定・タップで 早送り）
     if (miss) { r.miss = true; r.dur = Math.max((r.hit || 0) + 700, q.lis ? BT.lisMissMs : q.idiom ? BT.missIdiomMs : BT.missMs); } else if (q.lis) r.dur = Math.max(r.dur, BT.lisOkMs); this.wait(r.dur);
     Input.clear(); UI.sync(); return true;
@@ -5964,7 +6060,7 @@ const Battle = {
     if (!B.hv) { B.hv = B.es.map(e => e.hp); B.pv = G.party.map(m => m.hp); }
     if (now >= (B.hpAt || 0)) { const k = Math.min(1, dt / 260); B.es.forEach((e, i) => { B.hv[i] += (Math.max(0, e.hp) - B.hv[i]) * k; }); G.party.forEach((m, i) => { if (B.pv[i] == null) B.pv[i] = m.hp; B.pv[i] += (m.hp - B.pv[i]) * k; }); }
     // 動きの 途中でも、決定で 早送りできる（v06。出た すぐ後の 0.26秒は 受け付けない）
-    if (B.state === 'intro' || B.state === 'resolve' || B.state === 'enemy') { let ff = false, k; while ((k = Input.take())) if (k === 'ok') ff = true; if (now >= B.until) this.next(); else if (ff && B.state !== 'intro' && B.res && ((B.res.miss || B.res.lis) && B.state === 'resolve' ? now - B.res.t0 >= BT.missSkip : B.res.hit && now - B.res.t0 >= 260)) { Snd.se('ok'); this.next(); } return; }          // v09：外れた時は 0.6秒の後から 早送りできる
+    if (B.state === 'intro' || B.state === 'resolve' || B.state === 'enemy') { let ff = false, k; while ((k = Input.take())) if (k === 'ok') ff = true; if (now >= B.until) this.next(); else if (ff && B.state !== 'intro' && B.res && ((B.res.miss || B.res.lis) ? now - B.res.t0 >= BT.missSkip : B.res.hit && now - B.res.t0 >= 260)) { Snd.se('ok'); this.next(); } return; }          // v09：外れた時は 0.6秒の後から 早送りできる
     if (B.state === 'choose') { let k; while ((k = Input.take())) { if (k === 'up') return this.setMode('4'); if (k === 'right') return this.setMode('2'); if (k === 'down') return this.setMode('i'); if (k === 'ok') return this.setMode(OPT.mode); if (k === 'cancel') return this.setMode('l'); if (k === 'left' && this.itemList().length) { B.state = 'item'; B.itemI = 0; Snd.se('ok'); UI.sync(); return; } } return; }
     if (B.state === 'item') {
       const ls = this.itemList(); let k;
@@ -6023,7 +6119,7 @@ const Battle = {
       if (e.done && HD.revive) HD.revive(ctx, M, Math.round(x * S), Math.round(y * S), Math.round(w * S), Math.round(h * S), clamp(1 - e.calm, 0, 1), pn, i);          // 色が もどる所（k＝0→1）
       else if (e.done) { IMG(M.color, x, y - (1 - e.calm) * 10, M.sc, false, e.calm); for (let k = 0; k < 6; k++) { const a = pn / 300 + k; T('✦', e.x + Math.cos(a) * (w / 2 + 4), e.y - h / 2 + Math.sin(a) * (h / 2), { size: 8, color: '#fff7b0', align: 'center', shadow: false }); } }
       else if (B.sur) { IMG(M.grey, x, y + 1, M.sc, true); const zt = (pn / 500) % 3; for (let k = 0; k < 3; k++) if (zt > k * .8) T(k === 2 ? 'Z' : 'z', e.x + 10 + k * 7, y - 6 - k * 8, { size: 8 + k * 2, color: '#e8f0ff', align: 'center' }); }
-      else { if (e.elite) this.eliteAura(ctx, e.x, e.y - h * .45, Math.max(w, h) * .78, pn + i * 400); IMG(M.grey, x, y + Math.sin(pn / 400 + i) * 1.5, M.sc); if (e.final) T('…', e.x, y - 8, { size: 10, align: 'center' }); }
+      else { if (e.elite || e.angry) this.eliteAura(ctx, e.x, e.y - h * .45, Math.max(w, h) * .78, pn + i * 400); IMG(M.grey, x, y + Math.sin(pn / 400 + i) * 1.5, M.sc); if (e.final) T('…', e.x, y - 8, { size: 10, align: 'center' }); }
       if (HD.fx) HD.fx(ctx, r, e, w, h, rt, i, pn); else {
       if (r && r.slash === e && rt < 260) {
         const top = e.y - h + 4, bot = e.y - 6, p = Math.min(1, rt / 150);
@@ -6046,7 +6142,7 @@ const Battle = {
         const bw = e.d.boss ? 70 : 40; R(e.x - bw / 2, e.y + 3, bw, 4, '#20203a'); R(e.x - bw / 2 + 1, e.y + 4, (bw - 2) * clamp(e.hp / e.max, 0, 1), 2, e.final ? '#ffe066' : '#f06a5a');
         // 弱点と、まものの番の予告
         let s = ''; const it = e.intent; if (it) s = it.type === 'big' ? '⚠大技' : it.type === 'stun' ? '✕うごけない' : it.type === 'all' ? '→みんな' : '→' + NM[(G.party[it.target] || G.party[0]).id];
-        const wk = (e.elite ? '強 ' : '') + (e.d.weak ? '弱' + (e.d.weak === 'w' ? '▲' : '▶') : ''); const line = (wk ? wk.trim() + ' ' : '') + s; if (line) { const tw = TW(line, 8) + 6; R(e.x - tw / 2, e.y + 8, tw, 10, it && it.type === 'big' ? 'rgba(170,30,20,.85)' : 'rgba(10,16,50,.7)'); T(line, e.x, e.y + 9, { size: 8, align: 'center', color: '#ffe9a0', shadow: false }); }
+        const wk = (B.es.length > 1 ? (B.es.indexOf(e) + 1) + ' ' : '') + (e.angry ? '怒 ' : '') + (e.elite ? '強 ' : '') + (e.d.weak ? '弱' + (e.d.weak === 'w' ? '▲' : '▶') : ''); const line = (wk ? wk.trim() + ' ' : '') + s; if (line) { const tw = TW(line, 8) + 6; R(e.x - tw / 2, e.y + 8, tw, 10, it && it.type === 'big' ? 'rgba(170,30,20,.85)' : 'rgba(10,16,50,.7)'); T(line, e.x, e.y + 9, { size: 8, align: 'center', color: '#ffe9a0', shadow: false }); }
       }
     });
     // なかま
@@ -6067,7 +6163,9 @@ const Battle = {
     if (B.state === 'intro') { const a = boss ? (it0 < .25 ? 1 - it0 * 2 : it0 > .45 && it0 < .6 ? (0.6 - it0) * 5 : 0) : Math.max(0, 0.8 - it0 * 4); if (a > 0) R(0, 0, LW, 134, (boss && it0 < .25 ? 'rgba(20,10,40,' : 'rgba(255,255,255,') + a.toFixed(2) + ')'); if (boss && it0 > .5) T(B.es[0].d.name, 160, 12, { size: 16, align: 'center', color: '#ffe9a0' }); }
     // まもり・きあい
     let sx = 316; const tag = (s, c) => { const w = TW(s, 9) + 8; sx -= w; R(sx, 3, w - 2, 13, 'rgba(10,16,50,.72)'); T(s, sx + 3, 5, { size: 9, color: c }); };
-    if (B.state !== 'intro' && !this.missOn()) { if (B.guard) tag('まもり×' + B.guard + (B.counter ? '（返し' + B.counter + '）' : ''), '#8ad0ff'); if (B.buff) tag('きあい×' + B.buff, '#ffc060'); if (B.state !== 'choose' && B.state !== 'item') { if (B.mode === 'i') tag('しかけ中', '#ff9a8a'); else if (B.mode === '2') tag('2たく', '#c8b0ff'); else if (B.mode === 'l') tag('ききとり', '#9be8d8'); } if (B.sur) tag('気づいていない', '#a8e8ff'); if (B.roundN && B.state !== 'choose' && B.state !== 'item') tag('まものの番まで ' + Math.max(0, B.roundN - B.qInRound), '#ffe9a0'); }
+    if (B.state !== 'intro' && !this.missOn()) { if (B.guard) tag('まもり×' + B.guard + (B.counter ? '（返し' + B.counter + '）' : ''), '#8ad0ff'); if (B.buff) tag('きあい×' + B.buff, '#ffc060'); if (B.state !== 'choose' && B.state !== 'item') { if (B.mode === 'i') tag('しかけ中', '#ff9a8a'); else if (B.mode === '2') tag('2たく', '#c8b0ff'); else if (B.mode === 'l') tag('ききとり', '#9be8d8'); } if (B.sur) tag('気づいていない', '#a8e8ff'); if (B.amb) tag('ふいうち', '#ff9a8a');
+      // v12 ⑨：順番の 印（次に 動く 5人まで。青＝なかまの 頭文字／赤＝まもの。むれの時は 左からの 番号）
+      if (B.planned && B.state !== 'choose' && B.state !== 'item') { const ls = this.ordLive().slice(0, BT.ordShow), cw = 13, w = ls.length * cw + 20; if (ls.length) { sx -= w; R(sx, 3, w - 2, 13, 'rgba(10,16,50,.72)'); T('次', sx + 3, 5, { size: 9, color: '#ffe9a0' }); ls.forEach((x, k) => { const cx = sx + 15 + k * cw, en = x.s === 'e'; R(cx, 4, cw - 2, 11, en ? '#b03a30' : '#2f6fc0'); T(en ? (B.es.length > 1 ? String(x.i + 1) : '敵') : NM[G.party[x.i].id].charAt(0), cx + (cw - 2) / 2, 5.5, { size: 8, align: 'center', color: '#fff', shadow: false }); }); } } }
     // 英単語の札（熟語の時は 日本語の意味と、作りかけの3語）
     if (ask && B.q) {
       const e = B.es[B.target], M = MON[e.id], h = IH(M.color) * M.sc, q = B.q;
@@ -6106,10 +6204,12 @@ const Battle = {
       DIRS.forEach(d => { const b = box[d], sl = B.q.slots[d], A = ACTS[d]; R(b[0], b[1], b[2], 20, sl ? '#0c1238' : 'rgba(12,18,56,.4)'); R(b[0], b[1], 15, 20, sl ? (B.q.lis ? '#2a9c8c' : idi ? '#3aa860' : A.col) : '#444a66'); T(arrow[d], b[0] + 7.5, b[1] + 6, { size: 8, align: 'center', shadow: false, color: '#fff' });
         if (sl && B.q.lis) { let sz = 11; while (sz > 6 && TW(sl.text, sz) > b[2] - 19) sz--; T(sl.text, b[0] + 15 + (b[2] - 15) / 2, b[1] + 4 + (11 - sz) / 2, { size: sz, align: 'center', color: locked ? '#9aa0c0' : '#fff' }); }
         else if (sl) { const sz = idi ? (sl.text.length > 9 ? 11 : 13) : sl.text.length > 6 ? 10 : 11; T(sl.text, b[0] + 15 + (b[2] - 15) / 2, b[1] + (sz === 13 ? 3 : sz === 11 ? 4 : 5), { size: sz, align: 'center', color: locked ? '#9aa0c0' : '#fff' }); } });
-      { const hs = B.q.lis ? (B.q.text ? '英語の 質問に 合う 答えを えらぶ' : UI.touch() ? '聞こえた 質問に 合う 答えを えらぶ' : '聞こえた 質問の 答えを えらぶ（X：字で 見る）') : idi ? '◀ ▶ で ' + (B.q.step + 1) + '語目を えらぶ' : DIRS.filter(d => B.q.slots[d]).map(d => arrow[d] + skn(am, d)).join(' '); T(hs, 100, 209, { size: TW(hs, 8) > 190 ? 7 : 8, align: 'center', color: '#b8c4f0' }); }
+      { const hs = B.q.def ? 'あたりを えらべば ふせげる（2たく）' : B.q.lis ? (B.q.text ? '英語の 質問に 合う 答えを えらぶ' : UI.touch() ? '聞こえた 質問に 合う 答えを えらぶ' : '聞こえた 質問の 答えを えらぶ（X：字で 見る）') : idi ? '◀ ▶ で ' + (B.q.step + 1) + '語目を えらぶ' : DIRS.filter(d => B.q.slots[d]).map(d => arrow[d] + skn(am, d)).join(' '); T(hs, 100, 209, { size: TW(hs, 8) > 190 ? 7 : 8, align: 'center', color: '#b8c4f0' }); }
       T(B.msg[0] || '', 100, 221, { size: 10, align: 'center', color: '#ffe9a0' });
       // 時間の棒：長さ＝残りの時間（いちばん長い時を 棒いっぱいとする）。その問の時間が 短ければ、棒は 短く始まる。上限をこえる時（気づいていない・さいごのことば）は 水色
       const rem = B.q.lis && B.q.playing ? B.q.rem : locked ? B.tMax : Math.max(0, B.deadline - now), fr = rem / B.tMax; R(2, 129, LW - 4, 5, '#0c1238'); R(3, 130, (LW - 6) * clamp(rem / B.barMax, 0, 1), 3, rem > B.barMax ? '#6ac8ff' : fr < .3 ? '#ff5a4a' : fr < .6 ? '#ffd84a' : '#6ad27a');
+      // v12 ⑩：3分の1の 所の 印（★）。ここより 早く ぴったり 当てれば クリティカル。その間は 棒の 先が 金色
+      if (!B.q.def && BT.spdMul4 > 1) { const zt = B.tMax * (1 - BT.spdFrac), zx = 3 + (LW - 6) * clamp(zt / B.barMax, 0, 1), ex = 3 + (LW - 6) * clamp(rem / B.barMax, 0, 1), inz = rem >= zt; if (inz && ex > zx) R(zx, 130, ex - zx, 3, '#fff2a0'); R(zx - .5, 128, 1, 7, inz ? '#ffe066' : '#8a8468'); T('★', zx, 120.5, { size: 7, align: 'center', color: inz ? '#ffe066' : '#8a8468', shadow: false }); }
     } else if (B.state === 'choose') {
       T(B.sur ? 'まだ 気づいていない！ 最初だけ 時間2倍' : 'どう たたかう？（ゆっくり えらべる）', 100, 137.5, { size: 8, align: 'center', color: B.sur ? '#a8e8ff' : '#ffe9a0' });
       const row = (y, k, a, b, on) => { R(8, y, 186, 18, on ? '#3a5ac0' : '#0c1238'); T(k + ' ' + a, 13, y + 1, { size: 9 }); T(b, 13, y + 10.5, { size: 7, color: '#b8c4f0', shadow: false }); };
@@ -6219,6 +6319,7 @@ HD.plan = function (Bt, B, r, kind) {
     if (crit && r.kind !== 'i') P(hit + 30, () => fx('crit', x, y, 1.5 * big));
   }
   if (r.mode === 'all' && r.spark) r.spark.forEach((e, j) => { const [x, y] = mid(e), s = e.d.boss ? 1.3 : 1; P(hit + j * 70, () => { fx(r.who === 'hal' ? 'dbl' : r.who === 'gant' ? 'ham' : r.who === 'ritsu' ? 'dag' : 'spark', x, r.who === 'gant' ? e.y - 20 : y, 1.9 * s); if (crit) fx('spark', x, y, 2.2 * s); }); });
+  if (r.spd) (r.slash ? [r.slash] : r.spark || []).forEach((e, j) => { const [x, y] = mid(e), b2 = e.d.boss ? 1.35 : 1; P(hit + 60 + j * 60, () => { fx('boom', x, y, 2 * b2); fx('crit', x, y, 2.1 * b2); }); });          // v12 ⑩：速さの クリティカル＝はでな 光を 重ねる
   if (r.counter) { const [x, y] = mid(r.counter); P(hit + 200, () => { fx('slash', x, y, 2); fx('crit', x, y, 1.3); }); }
   if (r.mode === 'miss' || r.mode === 'enemy') {
     (r.victim || []).forEach((vi, j) => { const ps = Bt.memberPos(vi); P(hit + j * 50, () => fx('claw', ps.x + 10, ps.y + 10, 2.1)); });
@@ -6259,7 +6360,7 @@ HD.stage = function (Bt, B, z, now, pn, it0, boss) {
     // まものの こうげき：仲間の ほうへ 出る
     if (r && r.lunge && r.lunge.includes(e)) { const v = r.victim && r.victim.length === 1 ? homes[r.victim[0]] : null, tx = v ? v[0] - 30 : 196, ty = v ? v[1] : e.y, p = rt < hit ? easeIn(rt / hit) : rt < hit + 110 ? 1 : 1 - ease((rt - hit - 110) / 380); x = lerp(x, tx, p * .86); y = lerp(y, ty, p * .86); if (r.big && M.waza && rt < hit + 200) im = M.waza; }
     shadow(x, e.y + 1 + (y - e.y) * .9, w * .36, e.done ? .3 * e.calm : .3);
-    if (e.elite && !e.done) Bt.eliteAura(g, x, y - h * .45, Math.max(w, h) * .78, pn + i * 400);          // v11：あらぶる まもの＝赤い 光
+    if ((e.elite || e.angry) && !e.done) Bt.eliteAura(g, x, y - h * .45, Math.max(w, h) * .78, pn + i * 400);          // v11：あらぶる まもの＝赤い 光
     if (e.done && (!r || ht >= 0 || r.mode === 'enemy' && !(struck))) {
       // 色が もどる所：色のない姿に、まん中から 色が にじんで 広がる → 光の輪と 金の粒 → しずかに 光に とけていく
       const k = clamp(1 - e.calm, 0, 1), cx = x * S, cy = (y - h / 2) * S, rad = Math.hypot(w, h) * S * .62, al = k < .72 ? 1 : 1 - (k - .72) / .28, rise = k > .55 ? (k - .55) * 26 : 0, rr = rad * ease(k / .42);
@@ -6311,12 +6412,12 @@ HD.stage = function (Bt, B, z, now, pn, it0, boss) {
   if (!intro) B.es.forEach((e, i) => {
     if (e.done) return; const bw = e.d.boss ? 70 : 40, hv = B.hv ? B.hv[i] : e.hp; R(e.x - bw / 2 - 1, e.y + 2, bw + 2, 5, '#20203a'); R(e.x - bw / 2, e.y + 3, bw, 3, '#3a2030'); R(e.x - bw / 2, e.y + 3, bw * clamp(hv / e.max, 0, 1), 3, e.final ? '#ffe066' : '#f06a5a'); R(e.x - bw / 2, e.y + 3, bw * clamp(hv / e.max, 0, 1), 1, 'rgba(255,255,255,.45)');
     let s = ''; const it = e.intent; if (it) s = it.type === 'big' ? '⚠大技' : it.type === 'stun' ? '✕うごけない' : it.type === 'all' ? '→みんな' : '→' + NM[(G.party[it.target] || G.party[0]).id];
-    const wk = (e.elite ? '強 ' : '') + (e.d.weak ? '弱' + (e.d.weak === 'w' ? '▲' : '▶') : ''), line = (wk ? wk.trim() + ' ' : '') + s; if (line) { const tw = TW(line, 8) + 6; R(e.x - tw / 2, e.y + 8, tw, 10, it && it.type === 'big' ? 'rgba(170,30,20,.85)' : 'rgba(10,16,50,.7)'); T(line, e.x, e.y + 9, { size: 8, align: 'center', color: '#ffe9a0', shadow: false }); }
+    const wk = (B.es.length > 1 ? (B.es.indexOf(e) + 1) + ' ' : '') + (e.angry ? '怒 ' : '') + (e.elite ? '強 ' : '') + (e.d.weak ? '弱' + (e.d.weak === 'w' ? '▲' : '▶') : ''), line = (wk ? wk.trim() + ' ' : '') + s; if (line) { const tw = TW(line, 8) + 6; R(e.x - tw / 2, e.y + 8, tw, 10, it && it.type === 'big' ? 'rgba(170,30,20,.85)' : 'rgba(10,16,50,.7)'); T(line, e.x, e.y + 9, { size: 8, align: 'center', color: '#ffe9a0', shadow: false }); }
   });
   // ---- 大きな字：ぴったり！／おしい！／ちがう！（答えた すぐ後）・まものの番！ ----
   if (r && rt < 900 && r.lines) {
-    let s = r.mode === 'enemy' ? 'まものの番！' : (r.lines[0] || '').split('！')[0] + '！'; if (s.length > 9) s = '';
-    if (s) { const bad = r.mode === 'miss' || r.mode === 'enemy', col = bad ? '#ff8a72' : r.crit || r.mode === 'name' ? '#ffe066' : '#c8ecff', pop = 1 + .45 * (1 - ease(rt / 170)), a = rt < 650 ? 1 : 1 - (rt - 650) / 250, sz = (r.crit && !bad ? 24 : 21) * pop, tw = TW(s, sz);
+    let s = r.mode === 'enemy' ? (r.title || 'まものの番！') : (r.lines[0] || '').split('！')[0] + '！'; if (s.length > 9) s = '';
+    if (s) { const bad = (r.mode === 'miss' || r.mode === 'enemy') && r.def !== 1, col = bad ? '#ff8a72' : r.spd ? '#ffc23c' : r.crit || r.mode === 'name' ? '#ffe066' : '#c8ecff', pop = 1 + .45 * (1 - ease(rt / 170)), a = rt < 650 ? 1 : 1 - (rt - 650) / 250, sz = (r.spd ? 26 : r.crit && !bad ? 24 : 21) * pop, tw = TW(s, sz);
       g.globalAlpha = a * .5; R(112 - tw / 2 - 8, 15 + (24 - sz) / 2, tw + 16, sz + 8, 'rgba(8,10,36,1)'); g.globalAlpha = a; T(s, 112, 18 + (24 - sz) / 2, { size: sz, align: 'center', color: col, shadowColor: 'rgba(8,10,36,.9)' }); g.globalAlpha = 1; }
   }
   return true;
@@ -6443,7 +6544,7 @@ const UI = {
     DIRS.forEach(d => {
       const b = this.btn[d]; if (!b) return; const sl = ask ? B.q.slots[d] : null;
       const idi = ask && B.q.idiom, lis = !!(ask && B.q.lis);
-      b.querySelector('.ic').textContent = ask && !idi && !lis ? arrow[d] + ' ' + skn(G.party[B.actor], d) : arrow[d]; b.classList.toggle('lis', lis);
+      b.querySelector('.ic').textContent = ask && B.q.def ? arrow[d] + ' まもる' : ask && !idi && !lis ? arrow[d] + ' ' + skn(G.party[B.actor], d) : arrow[d]; b.classList.toggle('lis', lis);
       const tx = sl ? sl.text : resS ? (d === 'left' ? (Say.note ? '発音できません' : '🔊 発音') : resN > 1 && d === 'up' ? '前の ことば' : resN > 1 && d === 'down' ? '次の ことば' : resN > BT.missRows && d === 'right' ? '次の ページ' : '') : (B && B.state === 'choose' ? (d === 'left' && !Battle.itemList().length ? '' : CH[d]) : B && B.state === 'item' ? (d === 'left' ? 'もどる' : d === 'right' ? '使う' : '') : '');
       b.querySelector('.tx').textContent = tx;
       b.classList.toggle('ans', !!ask); b.classList.toggle('off', !!ask && !sl); b.classList.toggle('hid', !tx);
@@ -6742,14 +6843,16 @@ window.__K = {
   dirOf(tier) { const q = Battle.B && Battle.B.q; if (!q) return null; if (q.idiom) return ['left', 'right'].find(d => q.slots[d].ok === (tier === 'A')); for (const d in q.slots) if (q.slots[d].tier === tier) return d; return null; },
   // 役に戦わせる（絵と時間を飛ばして、決まりだけを回す）。o.mode＝'4'｜'2'｜'i'、o.surprise＝まだ気づいていない
   sim(ids, role, o) {
-    o = o || {}; Battle.noVoice = true; Battle.start(ids, { zone: 'plain', boss: !!o.boss, tutorial: !!o.tutorial, surprise: !!o.surprise, elite: o.elite, onWin() { }, onLose() { } });
+    o = o || {}; Battle.noVoice = true; Battle.start(ids, { zone: o.zone || 'plain', boss: !!o.boss, tutorial: !!o.tutorial, surprise: !!o.surprise, elite: o.elite, ambush: !!o.ambush, onWin() { }, onLose() { } });
+    // v12：o.speed＝答えの うち「持ち時間の 3分の1 以内」に なる 割合（0〜1）。時計を 進めてから 答える。無ければ 時計は 進めない（速さの クリティカルは 出ない）
+    const tick = () => { if (o.speed == null) return; const B = Battle.B, fr = rnd() < o.speed ? .12 + .2 * rnd() : .4 + .5 * rnd(); Clock.off += Math.max(0, B.lockUntil - Clock.now()) + fr * B.tMax; };
     let n = 0, asked = 0, res = null; const tiers = { A: 0, B: 0, C: 0, D: 0, T: 0 }, g0 = G.gold;
     while (Battle.B && n++ < 5000) {
       const B = Battle.B;
       if (B.state === 'intro' || B.state === 'resolve' || B.state === 'enemy') Battle.next();
       else if (B.state === 'choose') Battle.setMode(o.mode || '4');
       else if (B.state === 'ask') {
-        asked++; let dir = null; const q = B.q, ds = Object.keys(q.slots), t = d => q.slots[d] ? q.slots[d].tier : 'Z', good = d => t(d) === 'A' || t(d) === 'B';
+        asked++; tick(); let dir = null; const q = B.q, ds = Object.keys(q.slots), t = d => q.slots[d] ? q.slots[d].tier : 'Z', good = d => t(d) === 'A' || t(d) === 'B';
         if (q.lis) { const p = role === 'none' ? -1 : role === 'random' ? .25 : typeof role === 'number' ? role : 1; dir = p < 0 ? null : (rnd() < p ? ds.find(d => q.slots[d].ok) : ds.filter(d => !q.slots[d].ok)[(rnd() * 3) | 0]); tiers[dir ? (q.slots[dir].ok ? 'A' : 'D') : 'T']++; Battle.choose(dir); continue; }
         if (q.idiom) { const p = role === 'none' ? -1 : role === 'random' ? .5 : typeof role === 'number' ? role : 1; dir = p < 0 ? null : ['left', 'right'].find(d => q.slots[d].ok === (rnd() < p)); tiers[dir ? (q.slots[dir].ok ? 'A' : 'D') : 'T']++; Battle.choose(dir); continue; }
         if (q.two) { const p = role === 'none' ? -1 : role === 'random' ? .5 : typeof role === 'number' ? role : 1; dir = p < 0 ? null : rnd() < p ? this.dirOf('A') : this.dirOf('C'); }
@@ -6762,7 +6865,7 @@ window.__K = {
         else { const p = typeof role === 'number' ? role : 0.7, x = rnd(); dir = x < p ? this.dirOf('A') : x < p + (1 - p) * .4 ? this.dirOf('B') : x < p + (1 - p) * .8 ? this.dirOf('C') : this.dirOf('D'); }
         tiers[dir ? q.slots[dir].tier : 'T']++; Battle.choose(dir);
       }
-      else if (B.state === 'result' || B.state === 'lose') { res = { win: B.state === 'result', asked, hits: B.hits, tiers, hp: G.party.map(m => m.hp), ups: B.ups.length, times: B.times.slice(), gold: G.gold - g0, rounds: B.round }; Battle.B = null; }
+      else if (B.state === 'result' || B.state === 'lose') { res = { win: B.state === 'result', asked, hits: B.hits, tiers, hp: G.party.map(m => m.hp), ups: B.ups.length, times: B.times.slice(), gold: G.gold - g0, rounds: B.round, defs: B.defs || 0, spds: B.spds || 0, turn: B.turn, amb: B.amb }; Battle.B = null; }
     }
     scene = 'field'; Battle.noVoice = false; return res;
   }
