@@ -37,6 +37,14 @@
   #ctl [data-k="down"] { grid-column: 3 / 11; grid-row: 3; border-color: #4aa6ec; }
   #ctl [data-k="cancel"] { grid-column: 10 / 13; grid-row: 1; align-self: start; height: 46px; font-size: 13px; background: #2a3158; border: 1px solid #aab4dc; border-radius: 23px; color: #e6ebff; }
   body.battle #ctl [data-k="cancel"] { visibility: hidden; }
+  /* v10：戦いの はじめの「どう たたかう？」の間だけ、右上に「ききとる」を 出す（▲ は その間だけ 右を 2ます ゆずる）。ききとるの 答えは 英語の 語句なので 少し 小さい字で、2行まで */
+  body.battle.pick #ctl [data-k="cancel"] { visibility: visible; background: #17514c; border: 2px solid #6fd8c8; color: #fff; font-size: 14px; }
+  #ctl [data-k="ok"].again { font-size: 11px; white-space: nowrap; letter-spacing: 0; }
+  @media (orientation: portrait) {
+    body.touch.battle.pick #ctl [data-k="up"] { grid-column: 3 / 9; }
+    body.touch.battle.pick #ctl [data-k="cancel"] { grid-column: 9 / 13; align-self: stretch; height: auto; border-radius: 12px; font-size: 16px; }
+    body.touch #ctl button.lis .tx { font-size: 16px; line-height: 1.12; white-space: normal; text-align: center; }
+  }
   /* 戦いの 外：「決定」は まん中の 大きな丸（場所は 戦いの時と 同じ まん中）。まわりの うすい輪は かざり */
   body.touch:not(.battle) #ctl [data-k="ok"] { grid-column: 1 / 13; grid-row: 1 / 4; justify-self: center; align-self: center; width: 104px; height: 104px; font-size: 19px; letter-spacing: 2px; box-shadow: 0 3px 0 #17451a, 0 0 0 7px rgba(246, 239, 214, .07); }
   body.touch:not(.battle) #ctl::before { content: ""; position: absolute; left: 50%; top: 50%; width: 208px; height: 208px; margin: -104px 0 0 -104px; border-radius: 50%; border: 1px solid rgba(246, 239, 214, .16); box-shadow: inset 0 0 0 22px rgba(120, 150, 240, .045), 0 0 0 1px rgba(10, 15, 36, .6); pointer-events: none; }
@@ -84,7 +92,7 @@
 'use strict';
 // ---- 00_core.js ----
 // ===== ことのはクロニクル：土台 =====
-const VERSION = 'v09', LW = 320, LH = 240, S = 3, TILE = 16;
+const VERSION = 'v10', LW = 320, LH = 240, S = 3, TILE = 16;
 const SAVE_KEY = 'kotonoha_chronicle_save_v3', OLD_SAVE_KEY = 'kotonoha_chronicle_save', OPT_KEY = 'kotonoha_chronicle_opt';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 cv.width = LW * S; cv.height = LH * S; ctx.imageSmoothingEnabled = false;
@@ -141,8 +149,8 @@ addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) Input.up(k); }
 addEventListener('blur', () => Input.reset());
 
 // ---- 設定と記録 ----
-const OPT = { time: 2, sound: true, mode: '4' };          // mode＝たたかいの はじめの えらび（'4'＝4つから・'2'＝2たく・'i'＝しかける）
-(function () { try { const j = JSON.parse(localStorage.getItem(OPT_KEY)); if (j && typeof j === 'object') { if (j.time === 2 || j.time === 4) OPT.time = j.time; OPT.sound = j.sound !== false; OPT.mode = j.mode === '2' || j.mode === 'i' ? j.mode : j.mode === '4' ? '4' : j.mode2 ? 'i' : '4'; } } catch (e) { } })();
+const OPT = { time: 2, sound: true, mode: '4', lis: 'v' };          // lis＝ききとるの 出し方（'v'＝声で 聞く・'t'＝字で 出す）          // mode＝たたかいの はじめの えらび（'4'＝4つから・'2'＝2たく・'i'＝しかける）
+(function () { try { const j = JSON.parse(localStorage.getItem(OPT_KEY)); if (j && typeof j === 'object') { if (j.time === 2 || j.time === 4) OPT.time = j.time; OPT.sound = j.sound !== false; OPT.lis = j.lis === 't' ? 't' : 'v'; OPT.mode = j.mode === '2' || j.mode === 'i' || j.mode === 'l' ? j.mode : j.mode === '4' ? '4' : j.mode2 ? 'i' : '4'; } } catch (e) { } })();
 function saveOpt() { try { localStorage.setItem(OPT_KEY, JSON.stringify(OPT)); } catch (e) { } }
 
 // 仲間の元の強さ。使った技が育つ（▲→力・▶→技・▼→体力・◀→心）
@@ -3987,6 +3995,146 @@ const WMIX = {
 const WKNOWN_FULL = 20;          // その組の 出会った語が この数に なるまでは、出会った語を 出す割合を 少なくする
 const WORD_N = WORDS.filter(w => w[6] <= 1).length;          // 第1章で 出る語の 数（ことば帳の「ぜんぶで」）
 
+// ---- 01h_listen.js ----
+// ===== v10：ききとる（英語の 短い質問を 声で 聞いて、答えを 4つから えらぶ） =====
+// 1行＝番号|英文|訳|正しい答え|外れ|外れ|外れ|入れた語
+//   英文は 自分たちで 書いた やさしい 短い文（4〜9語）。その中に 準2級くらい・2級くらいの 印の語を 1つだけ 入れる（＝入れた語）。ほかの語は やさしい語。
+//   答えの 4つは 英語の 短い語句（16字まで）。ゲームの中で 毎回 場所を まぜる。番号は 出し直しの 鍵（'l:番号'）なので、後から 変えない。
+//   点検＝確かめ\聞く問い_点検.mjs
+const LISTEN_SRC = `
+1|What does a dentist look at?|歯医者さんは 何を 見る？|Your teeth|Your eyes|Your hair|Your hands|dentist
+2|What do you need for a flight?|飛行機に 乗るには 何が いる？|A ticket|A bike|A pencil|A cake|flight
+3|What is a mirror made of?|鏡は 何で できている？|Glass|Paper|Bread|Rice|mirror
+4|What do you do with soap?|せっけんで 何を する？|Wash your hands|Read a book|Ride a bike|Open a door|soap
+5|What do customers do in a store?|客は 店で 何を する？|Buy things|Teach math|Fly planes|Grow rice|customer
+6|When is the temperature high?|気温が 高いのは いつ？|In summer|In winter|On a cold day|In the snow|temperature
+8|What do you keep in a wallet?|さいふに 何を 入れておく？|Money|Water|Shoes|Flowers|wallet
+9|When do you use a blanket?|毛布は いつ 使う？|When you sleep|When you swim|When you run|When you cook|blanket
+10|Who writes a novel?|小説を 書くのは だれ？|A writer|A doctor|A driver|A cook|novel
+11|Where do passengers wait for a train?|乗客は どこで 電車を 待つ？|At a station|At a school|At a park|At a farm|passenger
+12|Which one is furniture?|家具は どれ？|A chair|A cat|A river|A song|furniture
+13|Where do you exchange money?|お金は どこで 両替する？|At a bank|At a pool|At a zoo|At a farm|exchange
+14|Who do you make an appointment with?|予約を 取って 会うのは だれ？|A doctor|A dog|A baby|A bird|appointment
+15|What does a schedule show?|予定表で 何が 分かる？|Dates and times|Songs and games|Shoes and hats|Milk and eggs|schedule
+16|What makes traffic heavy?|道が こむ 原因は 何？|Many cars|Many shoes|Many books|Many birds|traffic
+17|Who helps people after an accident?|事故の後 人を 助けるのは だれ？|A doctor|A singer|A farmer|A cook|accident
+18|Where do you get a receipt?|レシートは どこで もらう？|At a store|At a river|In a forest|On a mountain|receipt
+19|What do you do for a toothache?|歯が 痛い時 どうする？|See a doctor|Eat candy|Run fast|Sing a song|toothache
+21|What needs a battery?|電池が いるのは 何？|A phone|A book|A cup|A chair|battery
+22|How often does an anniversary come?|記念日は どのくらい おきに 来る？|Once a year|Once a week|Every day|Every hour|anniversary
+23|Which one is an instrument?|楽器は どれ？|A piano|A potato|A pencil|A pocket|instrument
+24|Where does an audience sit?|観客は どこに すわる？|In a theater|In a kitchen|In a bath|In a garden|audience
+25|What do singers perform?|歌手が ひろうするのは 何？|Songs|Soups|Shoes|Trees|perform
+26|What does a director make?|監督は 何を 作る？|Movies|Shoes|Bread|Houses|director
+28|Where does a manager work?|マネージャーは どこで 働く？|In an office|In a river|In a tree|In the sky|manager
+29|What do you pay a fare for?|運賃は 何に はらう？|A bus ride|A new hat|A hot lunch|A good book|fare
+32|Where do you often find dust?|ほこりは どこに よく ある？|Under the bed|In the sea|In the rain|In hot soup|dust
+33|What do you see at an art exhibition?|美術の 展覧会で 何を 見る？|Many pictures|Soccer games|Fast trains|Big fish|exhibition
+34|What do people deliver to your house?|家に 何が 配達される？|Letters|Rivers|Mountains|Clouds|deliver
+35|Which is an ingredient in a cake?|ケーキの 材料は どれ？|Sugar|Stone|Paper|Glass|ingredient
+36|Where do you make a reservation for dinner?|夕食の 予約は どこに 入れる？|At a restaurant|At a library|At a hospital|At a station|reservation
+37|What does a weather forecast tell you?|天気予報で 何が 分かる？|If it will rain|What time it is|Who will win|What to eat|forecast
+38|What stops at a platform?|ホームに 止まるのは 何？|A train|A plane|A ship|A horse|platform
+40|What does depart mean?|depart は どういう 意味？|To leave|To come|To sleep|To eat|depart
+41|What does a discount change?|割引で 変わるのは 何？|The price|The weather|The time|The color|discount
+42|What uses electricity at home?|家で 電気を 使うのは 何？|A computer|A notebook|A pencil|A cup|electricity
+44|What do you wrap for a birthday?|誕生日に 何を 包む？|A present|A river|A house|A song|wrap
+47|What does a charity do?|慈善団体は 何を する？|Helps people|Sells houses|Makes movies|Builds cars|charity
+48|What is a career?|career とは 何？|A long-time job|A short trip|A big meal|A red hat|career
+49|Why do people cancel a picnic?|ピクニックを やめるのは なぜ？|It is raining|It is sunny|It is Sunday|It is fun|cancel
+50|What do you fasten on a cold day?|寒い日に 何を しめる？|Your coat|Your book|Your lunch|Your bike|fasten
+51|Where do you find a crossing?|横断歩道は どこに ある？|On a street|In a kitchen|In a bathroom|Under a bed|crossing
+53|Where do you use a pillow?|まくらは どこで 使う？|In bed|In the sea|In a pool|In the rain|pillow
+54|What do you iron?|アイロンを かけるのは 何？|A shirt|A cake|A fish|A phone|iron
+59|What does an astronaut fly in?|宇宙飛行士は 何に 乗って 飛ぶ？|A rocket|A taxi|A bus|A boat|astronaut
+60|What does an athlete do?|運動選手は 何を する？|Runs and jumps|Sings and dances|Cooks and eats|Reads and writes|athlete
+62|What does a barber cut?|理髪師は 何を 切る？|Hair|Bread|Paper|Grass|barber
+65|When do you pay the bill at a restaurant?|レストランの お会計は いつ？|After you eat|Before you wake|When you cook|When you sleep|bill
+66|What color is blood?|血は 何色？|Red|Blue|Green|White|blood
+67|Where do you put a bookshelf?|本だなは どこに 置く？|In your room|In the river|In your bag|In the bath|bookshelf
+68|What do brakes do?|ブレーキは 何を する？|Stop a car|Sell a car|Wash a car|Paint a car|brake
+73|How long is a century?|1世紀は どのくらいの 長さ？|100 years|10 years|100 days|10 months|century
+76|Where is the coast?|海岸は どこに ある？|By the sea|In the sky|Under a house|In a classroom|coast
+78|What do you use a comb on?|くしは 何に 使う？|Your hair|Your teeth|Your shoes|Your hands|comb
+79|What do you keep in a cupboard?|食器だなに 何を しまう？|Cups and dishes|Cars and bikes|Fish and birds|Rain and snow|cupboard
+81|What is hard to find in a desert?|砂漠で 見つけにくいのは 何？|Water|Sun|Sky|Wind|desert
+83|When did dinosaurs live?|恐竜は いつ 生きていた？|Long, long ago|A year ago|A week ago|Yesterday|dinosaur
+84|What do you keep in a desk drawer?|机の 引き出しに 何を 入れる？|Pens and pencils|Soup and salad|Dogs and cats|Fish and meat|drawer
+85|What moves in an earthquake?|地震で 動くのは 何？|The ground|The moon|The sun|The stars|earthquake
+87|What do you put in an envelope?|封筒に 何を 入れる？|A letter|A lunch|A shoe|A ball|envelope
+89|What does a fence go around?|さくは 何を かこむ？|A garden|A cloud|A song|A river|fence
+90|When do we have a flood?|洪水は いつ 起きる？|After heavy rain|After a dry week|After a cold day|After a hot day|flood
+91|What do you make with flour?|小麦粉で 何を 作る？|Bread|Juice|Soup|Ice|flour
+93|What do you keep in a fridge?|冷蔵庫に 何を 入れる？|Milk|Shoes|Books|Keys|fridge
+95|How does garlic smell?|にんにくは どんな におい？|Very strong|Very sweet|Like a rose|Like the sea|garlic
+98|Which one is an insect?|昆虫は どれ？|A butterfly|A rabbit|A monkey|A chicken|insect
+105|What time is midnight?|真夜中は 何時？|12 at night|Lunch time|6 in the morning|6 in the evening|midnight
+106|Where do mushrooms grow?|きのこは どこに 生える？|In a forest|In the sea|In the sky|In a car|mushroom
+113|What kind of food is a pear?|洋なしは どんな 食べ物？|A fruit|A fish|A drink|A cake|pear
+116|What do people drive on a highway?|高速道路で 運転するのは 何？|Cars|Trains|Ships|Planes|highway
+117|What do you put in a frame?|がくに 何を 入れる？|A picture|A pizza|A pencil|A plant|frame
+118|Which animal has feathers?|羽が あるのは どの 動物？|A bird|A dog|A fish|A horse|feather
+121|Who wears a crown?|かんむりを かぶるのは だれ？|A king|A nurse|A cook|A driver|crown
+125|What is made of leather?|革で できているのは 何？|Shoes|Cups|Eggs|Pens|leather
+126|Where are your lips?|くちびるは どこに ある？|On your face|On your leg|On your hand|On your back|lip
+128|Who takes care of a patient?|患者の 世話を するのは だれ？|A nurse|A farmer|A singer|A driver|patient
+130|What do you buy at a drugstore?|薬局で 何を 買う？|Medicine|Bicycles|Pianos|Houses|drugstore
+131|Which one is an occupation?|職業は どれ？|A farmer|A river|A song|A color|occupation
+132|What do you see in the countryside?|いなかで 何が 見える？|Farms and fields|Tall buildings|Subway stations|Big airports|countryside
+133|What do you try to do in a competition?|大会で 何を しようと する？|Win|Sleep|Cook|Cry|competition
+134|Where do children get an education?|子どもは どこで 教育を 受ける？|At school|At a pool|At a zoo|At a park|education
+135|Who gives an explanation in class?|授業で 説明を するのは だれ？|The teacher|The baby|The dog|The bird|explanation
+136|Which one is an invention?|発明は どれ？|The telephone|The mountains|The weather|The summer|invention
+137|Where do you see an advertisement?|広告は どこで 見る？|On TV|Under a bed|In a shoe|In the soup|advertisement
+138|What is an opinion?|opinion とは 何？|What you think|What you eat|What you wear|What you buy|opinion
+139|Which one is fiction?|作り話は どれ？|A made-up story|A map|A news show|A phone book|fiction
+141|What do you do in your leisure time?|ひまな 時間に 何を する？|Have fun|Take tests|Do homework|Go to work|leisure
+142|What gives you knowledge?|知識を くれるのは 何？|Reading|Sleeping|Eating candy|Wearing hats|knowledge
+143|What does a math expert know well?|数学の 専門家が よく 知っているのは 何？|Math|Music|Soccer|Art|expert
+144|When do some children feel fear?|子どもが こわがるのは いつ？|In the dark|At a party|At lunch|In the bath|fear
+145|What do you pay attention to in class?|授業で 何に 注意を 向ける？|The lesson|The window|The clock|The floor|attention
+146|Which one shows friendship?|友情を 表すのは どれ？|Helping others|Breaking a toy|Eating alone|Saying bad words|friendship
+147|What is a bargain?|お買い得（bargain）とは 何？|A good price|A bad day|A big dog|An old car|bargain
+148|Which one is a kind of communication?|伝え合いの ひとつは どれ？|Talking|Sleeping|Eating|Jumping|communication
+149|What is a budget?|budget とは 何？|A plan for money|A plan for lunch|A plan for games|A plan for sleep|budget
+150|What does a championship decide?|選手権で 何が 決まる？|The best team|The best food|The best song|The best color|championship
+151|What does childhood mean?|childhood とは 何？|Your early years|Your old age|Your work time|Your lunch time|childhood
+152|What is a disadvantage?|disadvantage とは 何？|A bad point|A good point|A high point|A first point|disadvantage
+153|What is an error?|error とは 何？|Something wrong|Something new|Something sweet|Something cold|error
+154|Where do you go when you travel abroad?|海外旅行では どこへ 行く？|Out of Japan|To your school|To your room|To the park|abroad
+155|What do you do when you accept a present?|プレゼントを 受け取る時 どうする？|Take it|Break it|Hide it|Sell it|accept
+156|What does a doctor advise you to do?|医者は 何を すすめる？|Sleep well|Run in the rain|Eat only cake|Stay up late|advise
+157|When do you apologize?|あやまるのは いつ？|When you're late|When you're glad|When you're full|When you're cold|apologize
+158|What do you compare at two stores?|2つの 店で 何を くらべる？|The prices|The weather|The time|The sky|compare
+159|What can injure your leg?|足を けがさせるのは 何？|A hard kick|A good book|A nice song|A warm bath|injure
+160|What does a teacher praise?|先生は 何を ほめる？|Good work|Bad work|Late work|No work|praise
+161|How do you reply to a letter?|手紙には どう 返事を する？|Write back|Throw it away|Sing a song|Go to bed|reply
+162|Who do children often respect?|子どもが よく 尊敬するのは だれ？|Their teachers|Their toys|Their shoes|Their lunch|respect
+163|What do you need to translate a word?|言葉を 訳すには 何が いる？|A dictionary|A piano|A camera|A ball|translate
+164|What is the population of a town?|町の population とは 何？|How many people|How many trees|How many cars|How many dogs|population
+166|Where do students do an experiment?|生徒は どこで 実験を する？|In science class|At lunch time|In the bath|On the bus|experiment
+167|When do schools have a ceremony?|学校で 式を するのは いつ？|On a special day|On a rainy day|At lunch time|In the bath|ceremony
+168|What do you take for a disease?|病気の時 何を 飲む？|Medicine|Candy|Ice cream|Juice|disease
+169|What does your height show?|身長で 何が 分かる？|How tall you are|How old you are|How fast you are|How kind you are|height
+170|What is the length of a river?|川の length とは 何？|How long it is|How cold it is|How old it is|How clean it is|length
+171|Which one is a relative?|親類は どれ？|Your uncle|Your teacher|Your doctor|Your friend|relative
+172|Where do you buy a souvenir?|おみやげは どこで 買う？|At a gift shop|At a bank|At a hospital|At a school|souvenir
+173|What goes into your stomach?|胃に 入るのは 何？|Food|Paper|Stones|Toys|stomach
+174|Where is your elbow?|ひじは どこに ある？|On your arm|On your leg|On your face|On your back|elbow
+175|Where is your wrist?|手首は どこに ある？|Near your hand|Near your knee|Near your nose|Near your ear|wrist
+176|How many thumbs do you have?|親指は 何本 ある？|Two|One|Five|Six|thumb
+177|When do you cough?|せきが 出るのは いつ？|When you're sick|When you're glad|When you're rich|When you're tall|cough
+178|What does an ambulance carry?|救急車は 何を 運ぶ？|Sick people|School lunch|Old books|New cars|ambulance
+179|Where does a surgeon work?|外科医は どこで 働く？|In a hospital|In a school|At a station|On a farm|surgeon
+180|Which one is scary?|こわいのは どれ？|An angry bear|A cup of tea|A warm bed|A red apple|scary
+181|Which one is loud?|音が 大きいのは どれ？|A big drum|A sleeping cat|A small flower|A quiet room|loud
+182|What does vocabulary mean?|vocabulary とは 何？|Words you know|Songs you sing|Food you eat|Games you play|vocabulary
+183|What do you do in pronunciation practice?|発音の 練習では 何を する？|Say words|Read maps|Make lunch|Wash cups|pronunciation
+187|How do you get experience?|経験は どうやって つむ？|By doing things|By sleeping late|By eating candy|By buying toys|experience
+`;
+const LISTEN = LISTEN_SRC.trim().split('\n').map(l => { const r = l.split('|'); return { id: r[0], en: r[1], ja: r[2], ans: r.slice(3, 7), word: r[7] }; });
+const LIS_BY = {}; LISTEN.forEach(x => LIS_BY[x.id] = x);
+
 // ---- 01z_words_end.js ----
 const WORD_BY = {}; WORDS.forEach(w => WORD_BY[w[0]] = w);
 const TIER_IX = { A: 2, B: 3, C: 4, D: 5 };
@@ -4814,6 +4962,7 @@ const Snd = {
       case 'sneak': [392, 330, 392, 262].forEach((f, i) => this.tone(f, .09, 'sine', .07, 0, i * .16)); this.tone(1568, .25, 'sine', .04, 0, .7); break;
       case 'notice': this.tone(988, .05, 'square', .08); this.tone(1480, .16, 'square', .08, 0, .06); break;
       // たたかい方の えらび：4つ＝きめの2音／2たく＝軽い3音／しかける＝大勝負（太鼓の連打 → 高い きめ）
+      case 'modeL': this.tone(659, .09, 'sine', .09); this.tone(988, .18, 'sine', .08, 0, .09); break;
       case 'mode4': this.tone(523, .07, 'square', .07); this.tone(784, .12, 'square', .07, 0, .07); break;
       case 'mode2': [880, 660, 880].forEach((f, i) => this.tone(f, .05, 'triangle', .08, 0, i * .05)); break;
       case 'modeI': [0, .07, .14, .21, .28].forEach(t => { this.noise(.06, .16, t); this.tone(98, .07, 'sine', .16, 60, t); }); [392, 523, 659, 784].forEach((f, i) => this.tone(f, .1, 'sawtooth', .06, 0, .36 + i * .06)); [784, 988, 1175].forEach(f => this.tone(f, .4, 'square', .045, 0, .62)); this.noise(.3, .18, .62); break;
@@ -4871,7 +5020,7 @@ const REV = { step: [90 * 60000, 86400000, 3 * 86400000, 7 * 86400000], rate: 0.
 const Rev = {
   off: 0, d: {}, grad: {}, from: {},                     // off＝確かめ用の 時計のずれ（ms）・d＝{語:{s:段, due:次に出す時刻}}・grad＝卒業した語
   now() { return Date.now() + this.off; },
-  valid(k) { return typeof k === 'string' && (k.startsWith('i:') ? IDIOMS.some(x => x[1].join(' ') === k.slice(2)) : !!WORD_BY[k] && !BOSS_WORDS[k]); },
+  valid(k) { return typeof k === 'string' && (k.startsWith('l:') ? !!LIS_BY[k.slice(2)] : k.startsWith('i:') ? IDIOMS.some(x => x[1].join(' ') === k.slice(2)) : !!WORD_BY[k] && !BOSS_WORDS[k]); },
   // 壊れた値・時計が もどされた時でも 止まらない形に ととのえる
   clean(src, gr) {
     const now = this.now(), d = {}, g = {};
@@ -4892,8 +5041,9 @@ const Rev = {
   isDue(r, now) { if (r.due - now > REV.step[r.s]) r.due = now + REV.step[r.s]; return r.due <= now; },          // 時計が もどされて 遠すぎる先に なっていたら、その段の 間隔までに 切りつめる
   waiting(k, now) { const r = this.d[k]; return !!r && !this.isDue(r, now == null ? this.now() : now); },
   state(k) { const r = this.d[k]; return r ? (this.isDue(r, this.now()) ? 'due' : 'wait') : this.grad[k] ? 'grad' : ''; },
-  // 時刻の 来た語（古い順）。idiom＝3語の組だけ
-  dueList(idiom, now) { now = now == null ? this.now() : now; return Object.keys(this.d).filter(k => k.startsWith('i:') === !!idiom && this.isDue(this.d[k], now)).sort((a, b) => this.d[a].due - this.d[b].due); },
+  // 時刻の 来た語（古い順）。idiom＝true：3語の組だけ／false：単語だけ／'l'：ききとるの 問いだけ（v10。鍵は 'l:番号'）
+  kindOf(k) { return k.startsWith('i:') ? 'i' : k.startsWith('l:') ? 'l' : 'w'; },
+  dueList(idiom, now) { now = now == null ? this.now() : now; const kd = idiom === 'l' ? 'l' : idiom ? 'i' : 'w'; return Object.keys(this.d).filter(k => this.kindOf(k) === kd && this.isDue(this.d[k], now)).sort((a, b) => this.d[a].due - this.d[b].due); },
   miss(k) { if (!this.valid(k)) return; this.d[k] = { s: 0, due: this.now() + REV.step[0] }; delete this.grad[k]; this.store(); },
   // ぴったり 当たった：時刻が 来ていた時だけ 段を進める（時刻より前に たまたま 当たっても 進めない）
   hit(k) { const r = this.d[k]; if (!r) return; const now = this.now(); if (!this.isDue(r, now)) return; const s = r.s + 1; if (s >= REV.step.length) { delete this.d[k]; this.grad[k] = 1; } else { r.s = s; r.due = now + REV.step[s]; } this.store(); }
@@ -4903,32 +5053,53 @@ const Rev = {
 const SAY_NG = 'この機械では 発音できません';
 const Say = {
   syn: () => window.speechSynthesis, Utt: null,          // 確かめ用に 差し替えられる
-  on: false, started: false, everOk: false, tok: 0, note: '', text: '', t1: 0, t2: 0, keep: null,
+  on: false, started: false, everOk: false, tok: 0, note: '', text: '', t1: 0, t2: 0, keep: null, ok: false, cut: false,          // v10：ok＝さいごに 読ませた文が 鳴った（らしい）・cut＝こちらから 止めた
   can() { let s = null; try { s = this.syn(); } catch (e) { } return !!s && typeof s.speak === 'function' && !!(this.Utt || typeof SpeechSynthesisUtterance === 'function'); },
   // 英語の声：一覧が まだ 空の時は「分からない」（undefined）として、そのまま 読ませてみる。一覧に 英語が 1つも 無ければ null
   voice(s) { let vs = []; try { vs = s.getVoices() || []; } catch (e) { } if (!vs.length) return undefined; return vs.find(v => /^en[-_]US/i.test(v.lang || '')) || vs.find(v => /^en/i.test(v.lang || '')) || null; },
-  speak(text) {
-    this.note = ''; this.text = text; if (!text) return false;
+  // o（v10・ききとる用）：cap＝読み終わりの 知らせが 来ない時の 上限（ms）／startMs＝声が 始まったかを 見る時（ms）／strict＝「待ち」だけでは 鳴ったと 見なさない
+  speak(text, o) {
+    o = o || {}; this.note = ''; this.text = text; this.ok = false; this.cut = false; if (!text) return false;
     if (!this.can()) { this.note = SAY_NG; return false; }
     const s = this.syn(), v = this.voice(s); if (v === null) { this.note = SAY_NG; return false; }
-    this.stop(); this.text = text; const tok = ++this.tok; let u;
+    this.stop(); this.cut = false; this.text = text; const tok = ++this.tok; let u;          // cut は「読んでいる 途中で こちらから 止めた」しるし。読み始めの 片付けでは 付けない
     try { u = new (this.Utt || SpeechSynthesisUtterance)(text); } catch (e) { this.note = SAY_NG; return false; }
     u.lang = 'en-US'; if (v) u.voice = v; u.rate = 0.85; u.pitch = 1; u.volume = 1;
-    u.onstart = () => { this.everOk = true; if (tok === this.tok) this.started = true; };
-    u.onend = () => { this.everOk = true; if (tok === this.tok) this.done(); };
+    u.onstart = () => { this.everOk = true; if (tok === this.tok) { this.started = true; this.ok = true; } };
+    u.onend = () => { this.everOk = true; if (tok === this.tok) { this.ok = true; this.done(); } };
     u.onerror = e => { if (tok !== this.tok) return; const c = e && e.error; this.done(); if (c !== 'interrupted' && c !== 'canceled') this.note = SAY_NG; };
     this.on = true; this.started = false; this.keep = u; Snd.duckAll(true);
     // 終わりの知らせ（onend）が 来ない機械でも、かならず 曲を もどす
-    this.t1 = setTimeout(() => { if (tok === this.tok) this.done(); }, 2500 + text.length * 220);
-    this.t2 = setTimeout(() => { if (tok !== this.tok || this.started) return; let sp = false; try { sp = !!(s.speaking || s.pending); } catch (e) { } if (!sp) { this.done(); if (!this.everOk) this.note = SAY_NG; } }, 3000);          // 一度でも 読めた機械では「できません」を 出さない（押し直しで 読み落とす機械が あるため）
+    this.t1 = setTimeout(() => { if (tok === this.tok) this.done(); }, o.cap || 2500 + text.length * 220);
+    this.t2 = setTimeout(() => { if (tok !== this.tok || this.started) return; let sp = false; try { sp = !!(s.speaking || (!o.strict && s.pending)); } catch (e) { } if (!sp) { this.done(); if (!this.everOk) this.note = SAY_NG; } else this.ok = true; }, o.startMs || 3000);          // 一度でも 読めた機械では「できません」を 出さない（押し直しで 読み落とす機械が あるため）
     try { s.speak(u); } catch (e) { this.done(); this.note = SAY_NG; return false; }
     return true;
   },
   done() { this.on = false; clearTimeout(this.t1); clearTimeout(this.t2); this.keep = null; Snd.duckAll(false); },
   // 読むのを やめる（次へ 進む時・画面を はなれる時）
-  stop() { this.tok++; try { const s = this.syn(); if (s && typeof s.cancel === 'function') s.cancel(); } catch (e) { } if (this.on) this.done(); this.note = ''; }
+  stop() { this.tok++; this.cut = true; try { const s = this.syn(); if (s && typeof s.cancel === 'function') s.cancel(); } catch (e) { } if (this.on) this.done(); this.note = ''; }
 };
 try { const s = Say.syn(); if (s && s.getVoices) s.getVoices(); } catch (e) { }          // 声の一覧を 先に 読みこませておく
+document.addEventListener('visibilitychange', () => { if (document.hidden) Say.stop(); }); addEventListener('pagehide', () => Say.stop());          // v10：ページが かくれたら 読むのを やめる
+
+// v10：ききとるの 問いの 出し方。ひと回り（全部の 問い）が 終わるまで、同じ 問いを ふつうの 引きでは 出さない。残りは 物語の記録とは 別の鍵に 持つ
+const LIS_KEY = 'kotonoha_chronicle_lis';
+const Lis = {
+  left: null, recent: [],
+  load() { let j = null; try { j = JSON.parse(localStorage.getItem(LIS_KEY)); } catch (e) { } this.left = j && Array.isArray(j.left) ? j.left.filter((x, i, a) => typeof x === 'string' && LIS_BY[x] && a.indexOf(x) === i) : []; },
+  store() { try { localStorage.setItem(LIS_KEY, JSON.stringify({ v: 1, left: this.left })); } catch (e) { } },
+  reset() { this.left = []; this.recent = []; try { localStorage.removeItem(LIS_KEY); } catch (e) { } },
+  seen(id) { const j = this.recent.indexOf(id); if (j >= 0) this.recent.splice(j, 1); this.recent.push(id); if (this.recent.length > REV.nearI) this.recent.shift(); },
+  // 次の 問い。時刻の 来た 問い（外してから 90分・1日・3日・7日）が あれば 約3割で そこから。ほかは ひと回りの 残りから
+  next() {
+    if (!this.left) this.load(); const now = Rev.now();
+    const due = Rev.dueList('l', now).map(k => k.slice(2)).filter(id => !this.recent.includes(id));
+    if (due.length && rnd() < REV.rate) { this.seen(due[0]); return LIS_BY[due[0]]; }
+    if (!this.left.length) { const last = this.recent[this.recent.length - 1]; this.left = shuffle(LISTEN.map(x => x.id)); if (this.left.length > 1 && this.left[0] === last) this.left.push(this.left.shift()); }
+    let i = this.left.findIndex(id => !Rev.waiting('l:' + id, now) && !this.recent.includes(id)); if (i < 0) i = this.left.findIndex(id => !this.recent.includes(id)); if (i < 0) i = 0;          // 外した ばかりの 問い（待っている 問い）は 後回し
+    const id = this.left.splice(i, 1)[0]; this.store(); this.seen(id); return LIS_BY[id];
+  }
+};
 
 // 押した その知らせの中で 発音する（列に 入れて 次のコマで 読むと、スマホで「人が押した」と 見なされず 鳴らない事が あるため）。発音に 使ったら true
 // 「人が押した」に 数えられるのは：キーを 押した時・マウスを 押した時・指を はなした時。だから 指（とペン）は はなした時に 読む（UI.init）
@@ -4938,6 +5109,10 @@ function sayKey(k, dry) {
     const B = Battle.B;
     // v09：戦いの中では 発音しない。戦いの後（勝ち・負け）の「おぼえなおす ことば」で、えらんだ 1語だけ 読む
     if (k === 'left' && Battle.missOn()) { if (!dry) Battle.missSay(B.mi || 0); return true; }
+    // v10：ききとる。最初の 声が「人が おした」知らせの中で 始まるように、えらんだ その場で 問いを 出して 読む（スマホは 列に 入れて 次のコマで 読むと 鳴らない）
+    if (B.state === 'choose' && (k === 'cancel' || (k === 'ok' && OPT.mode === 'l'))) { if (!dry) Battle.setMode('l'); return true; }
+    // ききとるの 問いの間：決定＝もう一度 きく・メニュー（X）＝英文を 字で 出す
+    if (B.state === 'ask' && B.q && B.q.lis) { if (k === 'ok') { if (!dry) Battle.lisAgain(); return true; } if (k === 'cancel') { if (!dry) Battle.lisShow(); return true; } }
     return false;
   }
   if (scene === 'field' && Menu.active && Menu.view === 'book' && k === 'ok') { const w = Menu.bookRow(); if (w && !dry) Say.speak(w[0]); return true; }
@@ -4999,8 +5174,9 @@ const TUTORIAL = [
   ['長老', '▼受け返しで かまえておけば、\nまものの番を ふせいで 斬り返せる。\n「弱▲」と 出たら、▲の技が よく きく。']
 ];
 const AFTER_TUTORIAL = [
-  ['長老', '見事じゃ。次からは、たたかいの はじめに\n「4つから」「2たく」「しかける（3語）」を\nえらべる。'],
+  ['長老', '見事じゃ。次からは、たたかいの はじめに\n「4つから」「2たく」「しかける（3語）」\n「ききとる」を えらべる。'],
   ['長老', 'しかけるは、まものの 単語を使った 3語を\n前から 1語ずつ つなぐ。\nそろえば 特大、外せば 大けがじゃ。'],
+  ['長老', 'ききとるは、英語の 質問を 耳で 聞いて、\n合う 答えを 4つから えらぶ。\n当たれば 強い 一撃じゃ。'],
   ['長老', 'まものが まだ こちらに 気づいて いない時は、\n最初だけ ゆっくり 考えられるぞ。'],
   ['', '（お金は 戦いで 手に入る。\n　里の 宿と 道具屋で 使える。\n　家は とびらから 入れる）']
 ];
@@ -5410,7 +5586,14 @@ const BT = {                                    // 戦闘の数字（ここを�
   missMs: 1300, missIdiomMs: 1600,                // 外れた時に 答えを 見せておく 長さ（ms）。3語の組は 字が 多いので 長め
   missSkip: 600,                                // 外れた時、決定・タップの 早送りを 受け付けない 短い間（答えが 目に 入る前に 飛ばさない）
   resLock: 500,                                 // 戦いの後の 画面：出た すぐ後は「先へ」「発音」を 受け付けない（早送りの 決定を 続けて おして 飛ばさない）
-  missRows: 6                                   // 戦いの後の「おぼえなおす ことば」：1ページの 行の数
+  missRows: 6,                                  // 戦いの後の「おぼえなおす ことば」：1ページの 行の数
+  // v10：ききとる（英語の 質問を 聞いて 4つから）。強さは「4つからの ぴったり」と「しかける」の 間
+  lisMul: 3, lisFail: 1.7,                        // 当たり＝1体に（6＋力×2）× lisMul／外れ＝強い こうげき × lisFail（まもりで ふせげる）
+  lisAdd: 1.5,                                  // 答える 時間に 足す 秒（答えが 英語の 語句なので、読む ぶん）
+  lisOkMs: 1500, lisMissMs: 2200,                 // 答えた後、英文・訳・正しい答えを 見せておく 長さ（ms）。0.6秒の後から 早送りできる
+  lisCap: 1500, lisCapCh: 150, lisStart: 1500,    // 声：読み終わりの 知らせが 来ない時の 上限＝lisCap＋字数×lisCapCh（ms）／lisStart＝声が 始まらないと 見なす時（ms）
+  lisRemMin: 1000,                              // 「もう一度 きく」の後に 残る、いちばん 短い 時間（ms）
+  lisDeadN: 2                                   // 続けて この回数 声が 始まらなかったら、次からは すぐ 字で 出す（毎問 待たせない）
 };
 // 時計：本当の時間で計る（コマの数では計らない）。画面が隠れている間は止まる。確かめ用に進められる（__K.advance）
 const Clock = { off: 0, hid: 0, now() { return performance.now() + this.off; } };
@@ -5459,7 +5642,22 @@ const Battle = {
       this.nextQ(); return;
     }
   },
-  setMode(md) { const B = this.B; B.mode = md === 'i' || md === '2' ? md : '4'; OPT.mode = B.mode; saveOpt(); Snd.se(B.mode === 'i' ? 'modeI' : B.mode === '2' ? 'mode2' : 'mode4'); this.startRound(); this.nextQ(); },
+  setMode(md) { const B = this.B; if (!B || B.state !== 'choose') return; B.mode = md === 'i' || md === '2' || md === 'l' ? md : '4'; OPT.mode = B.mode; saveOpt(); Snd.se(B.mode === 'i' ? 'modeI' : B.mode === '2' ? 'mode2' : B.mode === 'l' ? 'modeL' : 'mode4'); this.startRound(); this.nextQ(); },
+  // ---- v10：ききとる ----
+  lisDead: 0, noVoice: false,                    // lisDead＝続けて 声が 始まらなかった 回数・noVoice＝確かめ用（声を 使わない）
+  // 字で 出すか：せっていが「字」・音が「なし」・この機械では 読めない・続けて 始まらなかった
+  lisTextMode() { return OPT.lis === 't' || !OPT.sound || this.noVoice || this.lisDead >= BT.lisDeadN || !Say.can(); },
+  // 英文を 声で 読む。読んでいる間は 時間を 止める（B.deadline＝無限）。first＝問いが 出た時／それ以外＝「もう一度 きく」
+  lisSay(first) {
+    const B = this.B, q = B.q, now = Clock.now(); if (q.playing) return true;          // 読んでいる間の「もう一度」は 受けない（止めた すぐ後の 読み直しを 落とす 機械が ある）
+    if (!first) q.rem = Math.max(BT.lisRemMin, B.deadline - Math.max(now, B.lockUntil));
+    if (!Say.speak(q.it.en, { cap: BT.lisCap + q.it.en.length * BT.lisCapCh, startMs: BT.lisStart, strict: true })) { this.lisDead++; q.text = true; B.deadline = Math.max(now, B.lockUntil) + q.rem; UI.sync(); return false; }
+    q.playing = true; q.said++; B.deadline = Infinity; return true;
+  },
+  // 読み終わった（知らせ・上限・止めた）：ここから 時間を 数える。声が 始まらなかった時は 英文を 字で 出す
+  lisTick(now) { const B = this.B, q = B.q; if (!q.playing || Say.on) return; q.playing = false; if (Say.ok) this.lisDead = 0; else if (!Say.cut) { this.lisDead++; q.text = true; } B.deadline = Math.max(now, B.lockUntil) + q.rem; UI.sync(); },
+  lisAgain() { const B = this.B; if (!B || B.state !== 'ask' || !B.q.lis || !OPT.sound || this.noVoice) return; this.lisSay(false); },
+  lisShow() { const B = this.B; if (!B || B.state !== 'ask' || !B.q.lis || B.q.text) return; B.q.text = true; Snd.se('move'); UI.sync(); },
   // その問の時間（ms）。1問ごとに ばらつく。練習は ばらつかない
   rollTime() { const B = this.B; if (B.o.tutorial) return B.limit; return Math.round(B.limit * (BT.timeMin + (BT.timeMax - BT.timeMin) * rnd())); },
   // その戦いで 出る単語：どこでも出る語 ＋ その場所の語
@@ -5504,7 +5702,12 @@ const Battle = {
   nextQ() {
     const B = this.B; let a = B.actor; for (let n = 0; n < G.party.length; n++) { a = (a + 1) % G.party.length; if (G.party[a].hp > 0) break; } B.actor = a;
     B.target = B.es.findIndex(e => e.hp > 0 && !e.done); const e = B.es[B.target], m = G.party[a]; let tm = this.rollTime(), barMax = B.o.tutorial ? B.limit : B.limit * BT.timeMax;
-    if (B.mode === 'i' && !e.final) { const it = this.pickIdiom(); B.q = { idiom: true, it, w: WORD_BY[it[4]], step: 0, built: [], slots: null }; this.idiomStep(); tm += BT.idiomAdd * 1000; barMax += BT.idiomAdd * 1000; B.msg = [NM[m.id] + 'が しかける！ ' + it[4] + ' で 3語']; }
+    if (B.mode === 'l' && !e.final) {
+      // ききとる：答えの 4つを でたらめな 方向に 置く。どの方向を おしても 同じ 一撃（方向の 技は 出ない）
+      const it = Lis.next(), ds = shuffle(DIRS.slice()), slots = {}; it.ans.forEach((a, i) => slots[ds[i]] = { text: a, ok: i === 0 });
+      B.q = { lis: true, it, slots, text: this.lisTextMode(), playing: false, said: 0, rem: 0 }; tm += BT.lisAdd * 1000; barMax += BT.lisAdd * 1000; B.msg = [NM[m.id] + 'が ききとる！'];
+    }
+    else if (B.mode === 'i' && !e.final) { const it = this.pickIdiom(); B.q = { idiom: true, it, w: WORD_BY[it[4]], step: 0, built: [], slots: null }; this.idiomStep(); tm += BT.idiomAdd * 1000; barMax += BT.idiomAdd * 1000; B.msg = [NM[m.id] + 'が しかける！ ' + it[4] + ' で 3語']; }
     else if (B.mode === '2' && !e.final) {
       // 2たく：ぴったりの訳と「近いけど違う」訳を、でたらめな 2方向に 置く。当たった方向の 技が出る
       const w = this.pickWord(), ds = shuffle(DIRS.slice()).slice(0, 2), slots = {}; slots[ds[0]] = { tier: 'A', text: w[TIER_IX.A] }; slots[ds[1]] = { tier: 'C', text: w[TIER_IX.C] };
@@ -5515,8 +5718,11 @@ const Battle = {
     }
     // まだ気づいていない：最初の1問（3語なら 最初の1組）だけ 時間が 2倍
     B.q.sur = false; if (B.sur === 1) { B.sur = 2; B.q.sur = true; tm = Math.max(tm * BT.surpriseMul, BT.surpriseMin + (B.q.idiom ? BT.idiomAdd * 1000 : 0)); B.msg = ['気づかれる前に！ 時間 2倍']; }
-    B.state = 'ask'; B.tMax = tm; B.barMax = barMax; B.times.push(tm); B.lockUntil = Clock.now() + BT.lock; B.deadline = B.lockUntil + tm; B.asked++; B.res = null; Input.clear(); Snd.se('ask'); UI.sync();
+    B.state = 'ask'; B.tMax = tm; B.barMax = barMax; B.times.push(tm); B.lockUntil = Clock.now() + BT.lock; B.deadline = B.lockUntil + tm; B.asked++; B.res = null; Input.clear(); Snd.se('ask');
+    if (B.q.lis) { B.q.rem = tm; if (!B.q.text) this.lisSay(true); }          // v10：声で 読む。読み終わるまで 時間は 減らない
+    UI.sync();
   },
+  wrap(t, sz, w) { const out = []; let cur = ''; t.split(' ').forEach(x => { const n = cur ? cur + ' ' + x : x; if (cur && TW(n, sz) > w) { out.push(cur); cur = x; } else cur = n; }); if (cur) out.push(cur); return out; },
   num(x, y, txt, col) { this.B.fx.push({ x, y, txt, col, t: 0, t0: Clock.now() }); },
   memberPos(i) { return HD.bv ? { x: 222 + i * 21, y: 34 + i * 17 } : { x: 222 + i * 21, y: 40 + i * 19 }; },          // v06 の絵は 背が高いので、少し つめて 並べる
   ename(e) { return e.d.name.replace('名なしの ', ''); },
@@ -5587,7 +5793,13 @@ const Battle = {
   choose(dir) {
     const B = this.B, q = B.q; if (B.state !== 'ask') return false; const slot = dir ? q.slots[dir] : null; if (dir && !slot) return false;
     const e = B.es[B.target], mi = B.actor, m = G.party[mi], r = { dir, lines: [], dur: BT.resolveMs, t0: Clock.now() }; let miss = false, sayText = '';
-    if (q.idiom) {
+    if (q.lis) {
+      // v10：ききとる。当たり＝1体に 強めの 一撃／外れ・時間ぎれ＝強い こうげきを 受ける（まもりで ふせげる）。答えた後に 英文・訳・正しい答えを 出す
+      const key = 'l:' + q.it.id; Say.stop(); q.playing = false; r.lis = q.it; r.lisOk = !!(slot && slot.ok);
+      if (r.lisOk) { Rev.hit(key); const wk = this.wmul(e, 'w'); this.hurtEnemy(e, Math.max(1, Math.round((6 + m.st.pow * 2) * BT.lisMul * (1 + BT.buffStep * B.buff) * wk * (0.9 + rnd() * 0.2))), true, r); r.lines.unshift('ききとった！ ' + NM[m.id] + 'の 強い 一撃' + (wk > 1 ? '（弱点！）' : wk < 1 ? '（かたい…）' : '')); r.se = r.se || 'crit'; r.slash = e; r.who = m.id; r.kind = 'w'; r.tier = 'A'; this.grow(m, ACTS.up, 2); }
+      else { miss = true; Rev.miss(key); if (!B.missed.includes(key)) B.missed.push(key); this.enemyHit(e, mi, true, BT.lisFail, r, slot ? 'はずれ！ ' : '時間ぎれ！ '); }
+      if (r.finalStart) r.lines.push('あと ひといき！');
+    } else if (q.idiom) {
       const key = q.it[1].join(' '), bk = G.idi[key] || (G.idi[key] = { ok: 0, ng: 0 });
       if (slot && slot.ok) {
         q.built.push(slot.text); q.step++; Snd.se('ok');
@@ -5616,7 +5828,7 @@ const Battle = {
     if (HD.plan) HD.plan(this, B, r, 'act');          // v06：見せ方（当たる瞬間 r.hit に 光・音・数字・HP）
     if (r.se && !r.hit) Snd.se(r.se); if (r.notice) Snd.se('notice'); B.state = 'resolve';
     // v09：外れ・時間ぎれでも 止めない。答えの行（英単語 ＝ 訳）を 読める間だけ 見せて、自動で 次へ（決定・タップで 早送り）
-    if (miss) { r.miss = true; r.dur = Math.max((r.hit || 0) + 700, q.idiom ? BT.missIdiomMs : BT.missMs); } this.wait(r.dur);
+    if (miss) { r.miss = true; r.dur = Math.max((r.hit || 0) + 700, q.lis ? BT.lisMissMs : q.idiom ? BT.missIdiomMs : BT.missMs); } else if (q.lis) r.dur = Math.max(r.dur, BT.lisOkMs); this.wait(r.dur);
     Input.clear(); UI.sync(); return true;
   },
   win() {
@@ -5625,8 +5837,8 @@ const Battle = {
   },
   // v09：戦いの後の「おぼえなおす ことば」。その戦いで 外した語を 全部（ページ）。1語ずつ、その語だけ 発音する
   missOn() { const B = this.B; return !!B && (B.state === 'result' || B.state === 'lose') && B.missed.length > 0; },
-  missWord(i) { const w = this.B.missed[i]; return w == null ? '' : w.startsWith('i:') ? w.slice(2) : w; },
-  missLine(i) { const w = this.B.missed[i]; return w.startsWith('i:') ? w.slice(2) + ' ＝ ' + (IDIOMS.find(x => x[1].join(' ') === w.slice(2)) || [''])[0] : w + ' ＝ ' + WORD_BY[w][2]; },
+  missWord(i) { const w = this.B.missed[i]; return w == null ? '' : w.startsWith('l:') ? LIS_BY[w.slice(2)].en : w.startsWith('i:') ? w.slice(2) : w; },
+  missLine(i) { const w = this.B.missed[i]; return w.startsWith('l:') ? LIS_BY[w.slice(2)].en + ' ＝ ' + LIS_BY[w.slice(2)].ja : w.startsWith('i:') ? w.slice(2) + ' ＝ ' + (IDIOMS.find(x => x[1].join(' ') === w.slice(2)) || [''])[0] : w + ' ＝ ' + WORD_BY[w][2]; },
   missPages() { return Math.max(1, Math.ceil(this.B.missed.length / BT.missRows)); },
   missMove(d) { const B = this.B, n = B.missed.length; if (n < 2) return; B.mi = (B.mi + d + n) % n; Say.stop(); Snd.se('move'); },
   // 行を えらんで、その語だけ 読む（おした その場で 呼ぶ事。スマホは「人が おした」知らせの中でしか 鳴らない）
@@ -5648,8 +5860,8 @@ const Battle = {
     if (!B.hv) { B.hv = B.es.map(e => e.hp); B.pv = G.party.map(m => m.hp); }
     if (now >= (B.hpAt || 0)) { const k = Math.min(1, dt / 260); B.es.forEach((e, i) => { B.hv[i] += (Math.max(0, e.hp) - B.hv[i]) * k; }); G.party.forEach((m, i) => { if (B.pv[i] == null) B.pv[i] = m.hp; B.pv[i] += (m.hp - B.pv[i]) * k; }); }
     // 動きの 途中でも、決定で 早送りできる（v06。出た すぐ後の 0.26秒は 受け付けない）
-    if (B.state === 'intro' || B.state === 'resolve' || B.state === 'enemy') { let ff = false, k; while ((k = Input.take())) if (k === 'ok') ff = true; if (now >= B.until) this.next(); else if (ff && B.state !== 'intro' && B.res && (B.res.miss && B.state === 'resolve' ? now - B.res.t0 >= BT.missSkip : B.res.hit && now - B.res.t0 >= 260)) { Snd.se('ok'); this.next(); } return; }          // v09：外れた時は 0.6秒の後から 早送りできる
-    if (B.state === 'choose') { let k; while ((k = Input.take())) { if (k === 'up') return this.setMode('4'); if (k === 'right') return this.setMode('2'); if (k === 'down') return this.setMode('i'); if (k === 'ok') return this.setMode(OPT.mode); if (k === 'left' && this.itemList().length) { B.state = 'item'; B.itemI = 0; Snd.se('ok'); UI.sync(); return; } } return; }
+    if (B.state === 'intro' || B.state === 'resolve' || B.state === 'enemy') { let ff = false, k; while ((k = Input.take())) if (k === 'ok') ff = true; if (now >= B.until) this.next(); else if (ff && B.state !== 'intro' && B.res && ((B.res.miss || B.res.lis) && B.state === 'resolve' ? now - B.res.t0 >= BT.missSkip : B.res.hit && now - B.res.t0 >= 260)) { Snd.se('ok'); this.next(); } return; }          // v09：外れた時は 0.6秒の後から 早送りできる
+    if (B.state === 'choose') { let k; while ((k = Input.take())) { if (k === 'up') return this.setMode('4'); if (k === 'right') return this.setMode('2'); if (k === 'down') return this.setMode('i'); if (k === 'ok') return this.setMode(OPT.mode); if (k === 'cancel') return this.setMode('l'); if (k === 'left' && this.itemList().length) { B.state = 'item'; B.itemI = 0; Snd.se('ok'); UI.sync(); return; } } return; }
     if (B.state === 'item') {
       const ls = this.itemList(); let k;
       while ((k = Input.take())) {
@@ -5660,6 +5872,7 @@ const Battle = {
       return;
     }
     if (B.state === 'ask') {
+      if (B.q.lis) this.lisTick(now);          // v10：読み終わったら 時間を 数え始める（読んでいる間も 答えられる）
       if (now < B.lockUntil) { Input.clear(); return; }
       let k; while ((k = Input.take())) { if (B.q.slots[k]) { this.choose(k); return; } }
       if (now >= B.deadline) this.choose(null); return;
@@ -5674,7 +5887,9 @@ const Battle = {
     if (B.state === 'result') { T('まものは しずまった！' + (B.gold ? '　おかね ＋' + B.gold : ''), 18, 16, { size: 10, color: '#ffe9a0' }); B.ups.slice(0, 2).forEach((s, i) => T(s, 18, 30 + i * 12, { size: 9, color: '#8aff9a' })); }
     else T(B.msg[0] || 'たおれてしまった…', 18, 16, { size: 10, color: '#ffb0a0' });
     T('おぼえなおす ことば（' + n + '）', 18, y0 - 13, { size: 8, color: '#b8c4f0' }); T(Say.note || (touch ? '行を おすと 🔊 発音' : '▲▼ えらぶ・◀ 🔊 発音'), 304, y0 - 13, { size: 8, align: 'right', color: Say.note ? '#ffb0a0' : '#b8c4f0' });
-    for (let i = 0; i < per && pg * per + i < n; i++) { const k = pg * per + i, y = y0 + i * 20, on = k === B.mi, s = this.missLine(k); R(12, y, 296, 19, on ? '#3a5ac0' : '#0c1238'); T('🔊', 16, y + 5, { size: 9, color: on && Say.on ? '#ffe066' : '#9aa0c0' }); let sz = 11; while (sz > 6 && TW(s, sz) > 268) sz--; T(s, 34, y + (sz >= 10 ? 4 : 6), { size: sz, color: on ? '#fff' : '#e8ecff' }); }
+    for (let i = 0; i < per && pg * per + i < n; i++) { const k = pg * per + i, y = y0 + i * 20, on = k === B.mi, s = this.missLine(k); R(12, y, 296, 19, on ? '#3a5ac0' : '#0c1238'); T('🔊', 16, y + 5, { size: 9, color: on && Say.on ? '#ffe066' : '#9aa0c0' });
+      if (B.missed[k].startsWith('l:')) { const it = LIS_BY[B.missed[k].slice(2)]; let a = 9, b = 7; while (a > 6 && TW(it.en, a) > 268) a--; while (b > 6 && TW(it.ja, b) > 268) b--; T(it.en, 34, y + 1, { size: a, color: on ? '#fff' : '#e8ecff' }); T(it.ja, 34, y + 11, { size: b, color: on ? '#dfe8ff' : '#b8c4f0', shadow: false }); continue; }
+      let sz = 11; while (sz > 6 && TW(s, sz) > 268) sz--; T(s, 34, y + (sz >= 10 ? 4 : 6), { size: sz, color: on ? '#fff' : '#e8ecff' }); }
     if (P > 1) T((pg + 1) + '/' + P + '　' + (touch ? '上下に すべらせて 送る' : '▲▼ で 送る'), 18, 191, { size: 8, color: '#b8c4f0' });
     R(210, 200, 98, 24, lk ? '#27305e' : '#2e7d32'); T(touch ? 'さきへ すすむ' : '決定：すすむ', 259, 207, { size: 10, align: 'center', color: lk ? '#9aa0c0' : '#fff' });
     T(touch ? '発音しなくても 右の ボタンか「決定」で 進む' : '', 18, 209, { size: 7, color: '#8f9bc8', shadow: false });
@@ -5748,11 +5963,22 @@ const Battle = {
     if (B.state === 'intro') { const a = boss ? (it0 < .25 ? 1 - it0 * 2 : it0 > .45 && it0 < .6 ? (0.6 - it0) * 5 : 0) : Math.max(0, 0.8 - it0 * 4); if (a > 0) R(0, 0, LW, 134, (boss && it0 < .25 ? 'rgba(20,10,40,' : 'rgba(255,255,255,') + a.toFixed(2) + ')'); if (boss && it0 > .5) T(B.es[0].d.name, 160, 12, { size: 16, align: 'center', color: '#ffe9a0' }); }
     // まもり・きあい
     let sx = 316; const tag = (s, c) => { const w = TW(s, 9) + 8; sx -= w; R(sx, 3, w - 2, 13, 'rgba(10,16,50,.72)'); T(s, sx + 3, 5, { size: 9, color: c }); };
-    if (B.state !== 'intro' && !this.missOn()) { if (B.guard) tag('まもり×' + B.guard + (B.counter ? '（返し' + B.counter + '）' : ''), '#8ad0ff'); if (B.buff) tag('きあい×' + B.buff, '#ffc060'); if (B.state !== 'choose' && B.state !== 'item') { if (B.mode === 'i') tag('しかけ中', '#ff9a8a'); else if (B.mode === '2') tag('2たく', '#c8b0ff'); } if (B.sur) tag('気づいていない', '#a8e8ff'); if (B.roundN && B.state !== 'choose' && B.state !== 'item') tag('まものの番まで ' + Math.max(0, B.roundN - B.qInRound), '#ffe9a0'); }
+    if (B.state !== 'intro' && !this.missOn()) { if (B.guard) tag('まもり×' + B.guard + (B.counter ? '（返し' + B.counter + '）' : ''), '#8ad0ff'); if (B.buff) tag('きあい×' + B.buff, '#ffc060'); if (B.state !== 'choose' && B.state !== 'item') { if (B.mode === 'i') tag('しかけ中', '#ff9a8a'); else if (B.mode === '2') tag('2たく', '#c8b0ff'); else if (B.mode === 'l') tag('ききとり', '#9be8d8'); } if (B.sur) tag('気づいていない', '#a8e8ff'); if (B.roundN && B.state !== 'choose' && B.state !== 'item') tag('まものの番まで ' + Math.max(0, B.roundN - B.qInRound), '#ffe9a0'); }
     // 英単語の札（熟語の時は 日本語の意味と、作りかけの3語）
     if (ask && B.q) {
       const e = B.es[B.target], M = MON[e.id], h = IH(M.color) * M.sc, q = B.q;
-      if (q.idiom) {
+      if (q.lis) {
+        // v10：ききとる。声の時＝🔊 と 音の 波（英文は 答える前には 出さない）／字の時＝英文（2行まで）
+        const touch = UI.touch();
+        if (q.text) { const ls = this.wrap(q.it.en, 12, 176), w = Math.max(...ls.map(x => TW(x, 12))) + 18, hh = ls.length * 14 + 10, cx = clamp(e.x, w / 2 + 3, 204 - w / 2), top = Math.max(19, Math.min(e.y - h - hh - 6, 92 - hh));
+          R(cx - w / 2 + 2, top, w - 4, hh, '#20203a'); R(cx - w / 2, top + 2, w, hh - 4, '#20203a'); R(cx - w / 2 + 2, top + 2, w - 4, hh - 4, '#fffdf0'); ls.forEach((x, i) => T(x, cx, top + 6 + i * 14, { size: 12, color: '#1a2050', align: 'center', shadow: false })); }
+        else { const w = 96, cx = h > 70 ? 206 - w / 2 : clamp(e.x, w / 2 + 3, 204 - w / 2), top = Math.max(24, e.y - h - 36), sub = q.playing ? 'きいて えらぼう' : !OPT.sound ? '' : touch ? 'ここを おすと もう一度' : '決定：もう一度 きく';
+          R(cx - w / 2 + 2, top, w - 4, 32, '#20203a'); R(cx - w / 2, top + 2, w, 28, '#20203a'); R(cx - w / 2 + 2, top + 2, w - 4, 28, q.playing ? '#fffdf0' : '#e9eefc');
+          ctx.fillStyle = '#20203a'; ctx.beginPath(); ctx.moveTo((cx - 5) * S, (top + 31) * S); ctx.lineTo((cx + 5) * S, (top + 31) * S); ctx.lineTo(cx * S, (top + 37) * S); ctx.fill();
+          T('🔊', cx - 36, top + 5, { size: 12, color: '#1a2050', shadow: false }); for (let i = 0; i < 9; i++) { const a = q.playing ? 2 + Math.abs(Math.sin(pn / 130 + i * 0.9)) * 9 : 2; R(cx - 16 + i * 6, top + 12 - a / 2, 3, a, q.playing ? '#3a5ac0' : '#9aa6d0'); }
+          T(sub, cx, top + 21, { size: 7, color: '#4a5488', align: 'center', shadow: false });
+          const cs = touch ? '字で 見る' : 'X：字で 見る'; R(4, 4, 66, 17, 'rgba(10,16,50,.78)'); R(4, 4, 66, 1, '#9be8d8'); T(cs, 37, 8, { size: 8, align: 'center', color: '#dff8f0', shadow: false }); }
+      } else if (q.idiom) {
         // 上＝敵の英単語（ふつうの戦いと同じ札）／下＝日本語の意味と、作りかけの3語
         const word = q.it[4], wsz = word.length > 9 ? 13 : 15, built = [0, 1, 2].map(i => q.built[i] || '＿＿').join(' '), bsz = TW(built, 13) > 150 ? 11 : 13, w = Math.max(TW(built, bsz), TW(q.it[0], 10), TW(word, wsz)) + 18, cx = h > 70 ? 206 - w / 2 : HD.bv ? clamp(e.x + 24 + w / 2, w / 2 + 3, 204 - w / 2) : clamp(e.x, w / 2 + 3, 204 - w / 2), top = Math.max(17, e.y - h - 58);          // 大きな ぬしは 顔を かくさないよう、札を 右へ
         R(cx - w / 2 + 2, top, w - 4, 56, '#20203a'); R(cx - w / 2, top + 2, w, 52, '#20203a'); R(cx - w / 2 + 2, top + 2, w - 4, 52, '#fffdf0'); R(cx - w / 2 + 2, top + 21, w - 4, 33, '#f3e6c4');
@@ -5773,19 +5999,21 @@ const Battle = {
     });
     if (ask) {
       const box = { up: [52, 139, 96], left: [6, 162, 93], right: [101, 162, 93], down: [52, 185, 96] }, arrow = ARROW, locked = now < B.lockUntil, idi = B.q.idiom, am = G.party[B.actor];
-      DIRS.forEach(d => { const b = box[d], sl = B.q.slots[d], A = ACTS[d]; R(b[0], b[1], b[2], 20, sl ? '#0c1238' : 'rgba(12,18,56,.4)'); R(b[0], b[1], 15, 20, sl ? (idi ? '#3aa860' : A.col) : '#444a66'); T(arrow[d], b[0] + 7.5, b[1] + 6, { size: 8, align: 'center', shadow: false, color: '#fff' });
-        if (sl) { const sz = idi ? (sl.text.length > 9 ? 11 : 13) : sl.text.length > 6 ? 10 : 11; T(sl.text, b[0] + 15 + (b[2] - 15) / 2, b[1] + (sz === 13 ? 3 : sz === 11 ? 4 : 5), { size: sz, align: 'center', color: locked ? '#9aa0c0' : '#fff' }); } });
-      { const hs = idi ? '◀ ▶ で ' + (B.q.step + 1) + '語目を えらぶ' : DIRS.filter(d => B.q.slots[d]).map(d => arrow[d] + skn(am, d)).join(' '); T(hs, 100, 209, { size: TW(hs, 8) > 190 ? 7 : 8, align: 'center', color: '#b8c4f0' }); }
+      DIRS.forEach(d => { const b = box[d], sl = B.q.slots[d], A = ACTS[d]; R(b[0], b[1], b[2], 20, sl ? '#0c1238' : 'rgba(12,18,56,.4)'); R(b[0], b[1], 15, 20, sl ? (B.q.lis ? '#2a9c8c' : idi ? '#3aa860' : A.col) : '#444a66'); T(arrow[d], b[0] + 7.5, b[1] + 6, { size: 8, align: 'center', shadow: false, color: '#fff' });
+        if (sl && B.q.lis) { let sz = 11; while (sz > 6 && TW(sl.text, sz) > b[2] - 19) sz--; T(sl.text, b[0] + 15 + (b[2] - 15) / 2, b[1] + 4 + (11 - sz) / 2, { size: sz, align: 'center', color: locked ? '#9aa0c0' : '#fff' }); }
+        else if (sl) { const sz = idi ? (sl.text.length > 9 ? 11 : 13) : sl.text.length > 6 ? 10 : 11; T(sl.text, b[0] + 15 + (b[2] - 15) / 2, b[1] + (sz === 13 ? 3 : sz === 11 ? 4 : 5), { size: sz, align: 'center', color: locked ? '#9aa0c0' : '#fff' }); } });
+      { const hs = B.q.lis ? (B.q.text ? '英語の 質問に 合う 答えを えらぶ' : UI.touch() ? '聞こえた 質問に 合う 答えを えらぶ' : '聞こえた 質問の 答えを えらぶ（X：字で 見る）') : idi ? '◀ ▶ で ' + (B.q.step + 1) + '語目を えらぶ' : DIRS.filter(d => B.q.slots[d]).map(d => arrow[d] + skn(am, d)).join(' '); T(hs, 100, 209, { size: TW(hs, 8) > 190 ? 7 : 8, align: 'center', color: '#b8c4f0' }); }
       T(B.msg[0] || '', 100, 221, { size: 10, align: 'center', color: '#ffe9a0' });
       // 時間の棒：長さ＝残りの時間（いちばん長い時を 棒いっぱいとする）。その問の時間が 短ければ、棒は 短く始まる。上限をこえる時（気づいていない・さいごのことば）は 水色
-      const rem = locked ? B.tMax : Math.max(0, B.deadline - now), fr = rem / B.tMax; R(2, 129, LW - 4, 5, '#0c1238'); R(3, 130, (LW - 6) * clamp(rem / B.barMax, 0, 1), 3, rem > B.barMax ? '#6ac8ff' : fr < .3 ? '#ff5a4a' : fr < .6 ? '#ffd84a' : '#6ad27a');
+      const rem = B.q.lis && B.q.playing ? B.q.rem : locked ? B.tMax : Math.max(0, B.deadline - now), fr = rem / B.tMax; R(2, 129, LW - 4, 5, '#0c1238'); R(3, 130, (LW - 6) * clamp(rem / B.barMax, 0, 1), 3, rem > B.barMax ? '#6ac8ff' : fr < .3 ? '#ff5a4a' : fr < .6 ? '#ffd84a' : '#6ad27a');
     } else if (B.state === 'choose') {
-      T(B.sur ? 'まだ 気づいていない！ 最初だけ 時間2倍' : 'どう たたかう？（ゆっくり えらべる）', 100, 139, { size: 9, align: 'center', color: B.sur ? '#a8e8ff' : '#ffe9a0' });
-      const row = (y, k, a, b, on) => { R(8, y, 186, 23, on ? '#3a5ac0' : '#0c1238'); T(k + ' ' + a, 13, y + 2, { size: 10 }); T(b, 13, y + 14, { size: 7, color: '#b8c4f0' }); };
-      row(151, '▲', '4つから えらぶ（ふつう）', 'ぴったりで 大当たり。おした 方向の 技が出る', OPT.mode === '4');
-      row(175, '▶', '2たく', '当たれば 技が出る（大当たりは 無し）・はずれは 痛い', OPT.mode === '2');
-      row(199, '▼', 'しかける（3語）', '3語 そろえば 特大・1つ 外すと 大けが', OPT.mode === 'i');
-      const n = this.itemList().reduce((a, k) => a + G.items[k], 0); T((n ? '◀ どうぐ（' + n + '）　' : '') + '決定＝前と 同じ', 100, 226, { size: 8, align: 'center', color: '#b8c4f0' });
+      T(B.sur ? 'まだ 気づいていない！ 最初だけ 時間2倍' : 'どう たたかう？（ゆっくり えらべる）', 100, 137.5, { size: 8, align: 'center', color: B.sur ? '#a8e8ff' : '#ffe9a0' });
+      const row = (y, k, a, b, on) => { R(8, y, 186, 18, on ? '#3a5ac0' : '#0c1238'); T(k + ' ' + a, 13, y + 1, { size: 9 }); T(b, 13, y + 10.5, { size: 7, color: '#b8c4f0', shadow: false }); };
+      row(147, '▲', '4つから えらぶ（ふつう）', 'ぴったりで 大当たり。おした 方向の 技が出る', OPT.mode === '4');
+      row(166, '▶', '2たく', '当たれば 技が出る（大当たりは 無し）・はずれは 痛い', OPT.mode === '2');
+      row(185, '▼', 'しかける（3語）', '3語 そろえば 特大・1つ 外すと 大けが', OPT.mode === 'i');
+      row(204, UI.touch() ? '🔊' : 'Ｘ', 'ききとる（英語の 質問）', UI.touch() ? '右上の ボタン。聞いて 4つから・当たれば 強い 一撃' : '英語を 聞いて 4つから・当たれば 強い 一撃', OPT.mode === 'l');
+      const n = this.itemList().reduce((a, k) => a + G.items[k], 0); T((n ? '◀ どうぐ（' + n + '）　' : '') + '決定＝前と 同じ', 100, 224.5, { size: 7, align: 'center', color: '#b8c4f0' });
     } else if (B.state === 'item') {
       T('どうぐ', 100, 139, { size: 9, align: 'center', color: '#ffe9a0' });
       this.itemList().forEach((k, i) => { const y = 151 + i * 22, on = i === B.itemI; R(8, y, 186, 20, on ? '#3a5ac0' : '#0c1238'); T(ITEMS[k].name + ' ×' + G.items[k], 13, y + 2, { size: 10 }); T(ITEMS[k].desc, 13, y + 13, { size: 7, color: '#b8c4f0' }); });
@@ -5794,6 +6022,13 @@ const Battle = {
     } else if (B.state === 'result') {
       const ls = ['まものは しずまった！' + (B.gold ? '　おかね ＋' + B.gold : '')].concat(B.ups.slice(0, 2)); ls.forEach((s, i) => T(s, 10, 141 + i * 14, { size: 10, color: i ? '#8aff9a' : '#ffe9a0' }));
       if (((pn / 380) | 0) % 2) T('▼', 186, 225, { size: 9, color: '#ffe9a0' });
+    } else if (B.state === 'resolve' && r && r.lis) {
+      // v10：ききとるの 答えの後。頭の行（＋もう1行）・英文（2行まで）・訳・正しい答え
+      let y = 140; const fit = (t, sz, mn) => { while (sz > mn && TW(t, sz) > 184) sz--; return sz; };
+      r.lines.slice(0, 2).forEach((t, i) => { const sz = fit(t, i ? 9 : 10, 6); T(t, 10, y, { size: sz, color: i ? '#fff' : r.lisOk ? '#8aff9a' : '#ffb0a0' }); y += 13; });
+      y += 2; this.wrap(r.lis.en, 11, 184).slice(0, 2).forEach(t => { T(t, 10, y, { size: fit(t, 11, 7), color: '#ffe9a0' }); y += 13; });
+      T(r.lis.ja, 10, y, { size: fit(r.lis.ja, 9, 6), color: '#dfe6ff' }); y += 13;
+      { const a = 'こたえ： ' + r.lis.ans[0]; T(a, 10, y + 1, { size: fit(a, 11, 7), color: '#8aff9a' }); }
     } else {
       const last = B.msg.length - 1, hl = B.state === 'resolve' && B.msg.length > 1;
       B.msg.slice(0, 3).forEach((s, i) => { const big = hl && i === last; let sz = big ? 12 : 11; if (TW(s, sz) > 182) sz = 9; while (sz > 6 && TW(s, sz) > 184) sz--;          /* v05：長い行（3語 ＝ 意味）は 窓に 入るまで 小さくする */ T(s, 10, 144 + i * 18, { size: sz, color: big ? '#ffe9a0' : '#fff' }); });
@@ -6084,6 +6319,8 @@ const UI = {
     const rc = cv.getBoundingClientRect(), px = (cx - rc.left) / rc.width * LW, py = (cy - rc.top) / rc.height * LH, B = scene === 'battle' ? Battle.B : null;
     // v09：戦いの後の「おぼえなおす ことば」：行を おすと その語だけ 発音・「つぎへ」で 先へ。行の 外を おしても 進まない（おしまちがえて 飛ばさない）
     if (B && Battle.missOn()) { const at = Battle.missAt(px, py); if (at === 'next') Input.q.push('ok'); else if (at != null) Battle.missSay(at); return; }
+    // v10：ききとるの 問いの間：左上の「字で 見る」＝英文を 字で 出す／絵の 上の方（札）＝もう一度 きく（指を はなした その場で 読む）
+    if (B && B.state === 'ask' && B.q && B.q.lis) { if (py < 129) { if (!B.q.text && px < 78 && py < 26) Battle.lisShow(); else Battle.lisAgain(); } return; }
     // v09：戦いの 動きの 途中（答えた後・まものの番）は、絵を おすと 早送り（決定と 同じ）
     if (B && (B.state === 'resolve' || B.state === 'enemy')) { Input.q.push('ok'); return; }
     if (scene === 'field' && Menu.active && Menu.view === 'book') { const i = Math.floor((py - 34) / 20); if (i >= 0 && i < 9 && Menu.setRow(i)) sayKey('ok'); return; }
@@ -6092,17 +6329,19 @@ const UI = {
   // 下のボタンの字を、今の場面に合わせる（戦闘の問題の時は 答えを出す）。字の 無い 矢印は かくす（v07）
   sync() {
     Drag.tick();
-    const B = scene === 'battle' ? Battle.B : null, ask = B && B.state === 'ask', resS = !!(B && Battle.missOn()), resN = resS ? B.missed.length : 0, key = scene + '|' + (B ? B.state + '|' + B.asked + '|' + B.mode + '|' + B.actor + (resS ? '|m' + resN : '') + (Say.note ? '|n' : '') : '') + '|' + (Dlg.active ? 1 : 0) + (Pick.active ? 'p' : ''); if (key === this.last) return; this.last = key;
+    const B = scene === 'battle' ? Battle.B : null, ask = B && B.state === 'ask', resS = !!(B && Battle.missOn()), resN = resS ? B.missed.length : 0, key = scene + '|' + (B ? B.state + '|' + B.asked + '|' + B.mode + '|' + B.actor + (resS ? '|m' + resN : '') + (Say.note ? '|n' : '') + (ask && B.q.lis ? '|L' + (OPT.sound ? 1 : 0) : '') : '') + '|' + (Dlg.active ? 1 : 0) + (Pick.active ? 'p' : ''); if (key === this.last) return; this.last = key;
     const arrow = ARROW, CH = { up: '4つから', right: '2たく', down: 'しかける（3語）', left: 'どうぐ' };
     DIRS.forEach(d => {
       const b = this.btn[d]; if (!b) return; const sl = ask ? B.q.slots[d] : null;
-      const idi = ask && B.q.idiom;
-      b.querySelector('.ic').textContent = ask && !idi ? arrow[d] + ' ' + skn(G.party[B.actor], d) : arrow[d];
+      const idi = ask && B.q.idiom, lis = !!(ask && B.q.lis);
+      b.querySelector('.ic').textContent = ask && !idi && !lis ? arrow[d] + ' ' + skn(G.party[B.actor], d) : arrow[d]; b.classList.toggle('lis', lis);
       const tx = sl ? sl.text : resS ? (d === 'left' ? (Say.note ? '発音できません' : '🔊 発音') : resN > 1 && d === 'up' ? '前の ことば' : resN > 1 && d === 'down' ? '次の ことば' : '') : (B && B.state === 'choose' ? (d === 'left' && !Battle.itemList().length ? '' : CH[d]) : B && B.state === 'item' ? (d === 'left' ? 'もどる' : d === 'right' ? '使う' : '') : '');
       b.querySelector('.tx').textContent = tx;
       b.classList.toggle('ans', !!ask); b.classList.toggle('off', !!ask && !sl); b.classList.toggle('hid', !tx);
     });
     document.body.classList.toggle('battle', !!B);
+    // v10：えらぶ 画面では 右上に「ききとる」・ききとるの 問いの間は 丸い ボタンが「もう一度」
+    const pk = !!(B && B.state === 'choose'); document.body.classList.toggle('pick', pk); if (this.btn.cancel) this.btn.cancel.textContent = pk ? '🔊 ききとる' : 'メニュー'; if (this.btn.ok) { const ag = !!(ask && B.q.lis && OPT.sound && !Battle.noVoice); this.btn.ok.textContent = ag ? 'もう一度' : '決定'; this.btn.ok.classList.toggle('again', ag); }
   }
 };
 
@@ -6140,7 +6379,7 @@ const Title = {
   }
 };
 
-const MODE_NAME = { '4': '4つから（ふつう）', '2': '2たく', 'i': 'しかける（3語）' };
+const MODE_NAME = { '4': '4つから（ふつう）', '2': '2たく', 'i': 'しかける（3語）', 'l': 'ききとる' };
 const Menu = {
   active: false, i: 0, view: null, page: 0, bi: 0, note: '',
   ITEMS: ['なかま', 'どうぐ', 'ことば帳', 'せってい', 'きろくする', 'とじる'],
@@ -6171,8 +6410,8 @@ const Menu = {
         else if (k === 'cancel') { Say.stop(); this.view = null; }
       }
       else if (this.view === 'opt') {
-        if (k === 'up') this.page = (this.page + 2) % 3; else if (k === 'down') this.page = (this.page + 1) % 3; else if (k === 'cancel') this.view = null;
-        else if (k === 'ok' || k === 'left' || k === 'right') { if (this.page === 0) OPT.time = OPT.time === 2 ? 4 : 2; else if (this.page === 1) Snd.toggle(); else OPT.mode = OPT.mode === '4' ? '2' : OPT.mode === '2' ? 'i' : '4'; saveOpt(); Snd.se('ok'); }
+        if (k === 'up') this.page = (this.page + 3) % 4; else if (k === 'down') this.page = (this.page + 1) % 4; else if (k === 'cancel') this.view = null;
+        else if (k === 'ok' || k === 'left' || k === 'right') { if (this.page === 0) OPT.time = OPT.time === 2 ? 4 : 2; else if (this.page === 1) Snd.toggle(); else if (this.page === 2) OPT.mode = OPT.mode === '4' ? '2' : OPT.mode === '2' ? 'i' : OPT.mode === 'i' ? 'l' : '4'; else OPT.lis = OPT.lis === 't' ? 'v' : 't'; saveOpt(); Snd.se('ok'); }
       }
       else if (this.view === 'saved') this.view = null;
       else if (k === 'up') { this.i = (this.i + N - 1) % N; Snd.se('move'); }
@@ -6218,7 +6457,7 @@ const Menu = {
       T('単語の えらび方：CEFR-J Wordlist Version 1.5', 160, 124, { size: 8, align: 'center', color: '#cfe0ff' }); T('（東京外国語大学 投野由紀夫研究室）', 160, 135, { size: 8, align: 'center', color: '#cfe0ff' });
       T('「準2」＝準2級くらい・「2級」＝2級くらい の めやす', 160, 149, { size: 7, align: 'center', color: '#b8c4f0' }); T('日本語の 答えは 自分たちで 書いた', 160, 159, { size: 7, align: 'center', color: '#b8c4f0' });
       T('The CEFR-J Wordlist Version 1.5.', 160, 172, { size: 7, align: 'center', color: '#a8b4dc', shadow: false }); T('Compiled by Yukio Tono, Tokyo University of Foreign Studies.', 160, 182, { size: 7, align: 'center', color: '#a8b4dc', shadow: false });
-      [['こたえる 時間', (OPT.time * BT.timeMin).toFixed(1) + '秒' + (OPT.time === 4 ? '（ゆっくり）' : '') + '〜'], ['音', OPT.sound ? 'あり' : 'なし'], ['たたかいの はじめの えらび', MODE_NAME[OPT.mode]]].forEach((a, i) => { T((i === this.page ? '▶ ' : '　 ') + a[0], 16, 36 + i * 22, { size: 11, color: i === this.page ? '#ffe066' : '#fff' }); T(a[1], 304, 36 + i * 22, { size: 11, align: 'right', color: '#cfe0ff' }); });
+      [['こたえる 時間', (OPT.time * BT.timeMin).toFixed(1) + '秒' + (OPT.time === 4 ? '（ゆっくり）' : '') + '〜'], ['音', OPT.sound ? 'あり' : 'なし'], ['たたかいの はじめの えらび', MODE_NAME[OPT.mode]], ['ききとるの 質問', OPT.lis === 't' ? '字で 出す' : !OPT.sound ? '声（音が なしの間は 字）' : '声で 聞く']].forEach((a, i) => { T((i === this.page ? '▶ ' : '　 ') + a[0], 16, 32 + i * 17, { size: 11, color: i === this.page ? '#ffe066' : '#fff' }); T(a[1], 304, 32 + i * 17, { size: a[1].length > 9 ? 9 : 11, align: 'right', color: '#cfe0ff' }); });
       T('時間は 1問ごとに かわる（' + (OPT.time * BT.timeMin).toFixed(1) + '〜' + (OPT.time * BT.timeMax).toFixed(1) + '秒）', 160, 106, { size: 8, align: 'center', color: '#b8c4f0' });
       return;
     }
@@ -6338,16 +6577,16 @@ window.__K = {
   bgmTagsAtBoot: !!document.getElementById('bgm-boss'),          // 始まった時、おしりの 曲は まだ 読んでいない（＝曲を 待たずに 始まる）
   get G() { return G; }, set G(v) { G = v; }, get scene() { return scene; }, get B() { return Battle.B; },
   Battle, Field, Menu, Dlg, Pick, Title, UI, Drag, Input, OPT, BT, WORDS, WORD_BY, ENEMIES, GROUPS, MAPS, TILES, MEMBERS, SKILLS, ITEMS, ITEM_IDS, Snd, VERSION,
-  HD, MON, CHARS, hsh, toGrey, PFX, WLV, ERANK, WRANK, WGR, WMIX, WORD_N, wgroup, Rev, REV, REV_KEY, Say, sayKey, SAY_NG, Clock, IDIOMS, RECENT, Scroll, PIC, LANDS, advance(ms) { Clock.off += ms; },          // 確かめ用：時計を ms だけ進める
+  HD, MON, CHARS, hsh, toGrey, PFX, WLV, ERANK, WRANK, WGR, WMIX, WORD_N, wgroup, Rev, REV, REV_KEY, Say, sayKey, SAY_NG, Clock, IDIOMS, RECENT, LISTEN, LIS_BY, Lis, LIS_KEY, TW, Scroll, PIC, LANDS, advance(ms) { Clock.off += ms; },          // 確かめ用：時計を ms だけ進める
   setSeed, newG, save, loadSave, maxHp, mkMember, restAll, joinMember, pickGroup, useItem, SAVE_KEY, OLD_SAVE_KEY, OPT_KEY,
   // なかまを そろえる（ids の順に 加える。ハルは いつも 先頭）
-  party(ids) { G = newG(); G.book = {}; G.idi = {}; G.retry = []; Rev.reset(); Say.stop(); (ids || []).forEach(id => G.party.push(mkMember(id))); G.flags.tut = 1; G.flags.elder = 1; },
+  party(ids) { G = newG(); G.book = {}; G.idi = {}; G.retry = []; Rev.reset(); Lis.reset(); Say.stop(); (ids || []).forEach(id => G.party.push(mkMember(id))); G.flags.tut = 1; G.flags.elder = 1; },
   party4() { this.party(['mio', 'ritsu', 'gant']); },
   // 今の問題で、その判定（A=ぴったり B=おしい C=近いけど違う D=まるで違う）が置かれた方向
   dirOf(tier) { const q = Battle.B && Battle.B.q; if (!q) return null; if (q.idiom) return ['left', 'right'].find(d => q.slots[d].ok === (tier === 'A')); for (const d in q.slots) if (q.slots[d].tier === tier) return d; return null; },
   // 役に戦わせる（絵と時間を飛ばして、決まりだけを回す）。o.mode＝'4'｜'2'｜'i'、o.surprise＝まだ気づいていない
   sim(ids, role, o) {
-    o = o || {}; Battle.start(ids, { zone: 'plain', boss: !!o.boss, tutorial: !!o.tutorial, surprise: !!o.surprise, onWin() { }, onLose() { } });
+    o = o || {}; Battle.noVoice = true; Battle.start(ids, { zone: 'plain', boss: !!o.boss, tutorial: !!o.tutorial, surprise: !!o.surprise, onWin() { }, onLose() { } });
     let n = 0, asked = 0, res = null; const tiers = { A: 0, B: 0, C: 0, D: 0, T: 0 }, g0 = G.gold;
     while (Battle.B && n++ < 5000) {
       const B = Battle.B;
@@ -6355,6 +6594,7 @@ window.__K = {
       else if (B.state === 'choose') Battle.setMode(o.mode || '4');
       else if (B.state === 'ask') {
         asked++; let dir = null; const q = B.q, ds = Object.keys(q.slots), t = d => q.slots[d] ? q.slots[d].tier : 'Z', good = d => t(d) === 'A' || t(d) === 'B';
+        if (q.lis) { const p = role === 'none' ? -1 : role === 'random' ? .25 : typeof role === 'number' ? role : 1; dir = p < 0 ? null : (rnd() < p ? ds.find(d => q.slots[d].ok) : ds.filter(d => !q.slots[d].ok)[(rnd() * 3) | 0]); tiers[dir ? (q.slots[dir].ok ? 'A' : 'D') : 'T']++; Battle.choose(dir); continue; }
         if (q.idiom) { const p = role === 'none' ? -1 : role === 'random' ? .5 : typeof role === 'number' ? role : 1; dir = p < 0 ? null : ['left', 'right'].find(d => q.slots[d].ok === (rnd() < p)); tiers[dir ? (q.slots[dir].ok ? 'A' : 'D') : 'T']++; Battle.choose(dir); continue; }
         if (q.two) { const p = role === 'none' ? -1 : role === 'random' ? .5 : typeof role === 'number' ? role : 1; dir = p < 0 ? null : rnd() < p ? this.dirOf('A') : this.dirOf('C'); }
         else if (role === 'smart') { const need = B.guard < B.es.filter(e => e.hp > 0 && !e.done).length, e = B.es[B.target], wd = e.d.weak === 'w' ? 'up' : e.d.weak === 'm' ? 'right' : null; dir = need && good('down') ? 'down' : wd && good(wd) ? wd : this.dirOf('A'); if (e.d.hard === 'w' && dir === 'up' && G.party[B.actor].id !== 'gant') dir = good('right') ? 'right' : good('left') ? 'left' : dir; }
@@ -6368,7 +6608,7 @@ window.__K = {
       }
       else if (B.state === 'result' || B.state === 'lose') { res = { win: B.state === 'result', asked, hits: B.hits, tiers, hp: G.party.map(m => m.hp), ups: B.ups.length, times: B.times.slice(), gold: G.gold - g0, rounds: B.round }; Battle.B = null; }
     }
-    scene = 'field'; return res;
+    scene = 'field'; Battle.noVoice = false; return res;
   }
 };
 
