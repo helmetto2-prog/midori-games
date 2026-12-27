@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>フラワーポップ（スマホ対応）</title>
+<title>フラワーポップ v16</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body{ height:100%; }
@@ -26,7 +26,14 @@
   .btn.rot{ background:linear-gradient(#3a2e5e,#2a2044); }
   .btn.hard{ background:linear-gradient(#5e2e3a,#44202a); }
   .btn.sys{ height:40px; font-size:14px; border-radius:10px; }
-  @media (min-height:760px){ canvas{ max-height:62vh; } .btn{ height:70px; } }
+  /* v16：PC（マウスと キー・横長）＝指の ボタンを しまう。ポーズ・音・最初から だけ 小さく 残す */
+  body.pc{ justify-content:center; }
+  body.pc #pad{ max-width:420px; margin-top:8px; }
+  body.pc #pad .row:not(:last-child){ display:none; }
+  body.pc .btn.sys{ height:28px; font-size:12px; }
+  body.pc #hint{ margin-top:4px; font-size:12px; }
+  body.pc canvas{ image-rendering:auto; }
+  @media (min-height:760px){ canvas{ max-height:62vh; } body:not(.pc) .btn{ height:70px; } }
 </style>
 </head>
 <body>
@@ -73,7 +80,8 @@ const PFX = (function(){
     clear(){ a=[]; }, count(){ return a.length; },
   };
 })();
-const FX=24, FY=76;                                        // フィールド左上(px)
+let FX=24; const FY=76;          // v16：FX は PC で まん中に 寄せるので 変数に
+let VW=470, VH=486, VK=1, PCMODE=false;   // v16：画面の 中の 広さ（PC は 横に 広い）・細かさ（PC は 大きくした分だけ 細かく 描く）                                        // フィールド左上(px)
 const BASEFALL=800, MINFALL=120, SOFT_FALL=34;             // 落下間隔(ms)
 const LOCK_DELAY=450, MAX_RESET=10;                        // 接地猶予
 const DAS=160, ARR=40;                                     // 左右リピート
@@ -119,14 +127,21 @@ let bossToast = null;           // {text, born} ボス出現/撃退トースト
 function toast(text){ bossToast={text, born:clock()}; }
 const MODES=[{key:'endless',label:'ひとり（エンドレス）'},{key:'boss',label:'ボス連戦'}];
 const BOSSES=[                                            // 弱→強：魚→イノシシ→太陽（v15：右の盤面をコンピューターが動かす）
-  // think=1組を置くまでの時間(ms) / rnd=でたらめに置く割合 / div=相手の得点が何点でお邪魔1個になるか（大きいほど攻めが弱い）/ hold=1 は小さく消さずに連鎖をねらう
-  {name:'さかな',  think:2500, rnd:0.80, div:220, hold:0, fallMul:1.00, col:'#5ad0ff', draw:drawFish},
-  {name:'イノシシ',think:1500, rnd:0.25, div:130, hold:0, fallMul:0.85, col:'#c89a6a', draw:drawBoar},
-  {name:'たいよう',think:1000, rnd:0.00, div:120, hold:1, fallMul:0.70, col:'#ffcf3a', draw:drawSun},
+  // think=1組を置くまでの時間(ms) / rnd=でたらめに置く割合 / atk=相手の攻めの強さ（こちらと同じ表の数に かける。1＝こちらと同じ）/ hold=1 は小さく消さずに連鎖をねらう
+  {name:'さかな',  think:2500, rnd:0.80, atk:0.25, hold:0, fallMul:1.00, col:'#5ad0ff', draw:drawFish},
+  {name:'イノシシ',think:1500, rnd:0.25, atk:0.45, hold:0, fallMul:0.85, col:'#c89a6a', draw:drawBoar},
+  {name:'たいよう',think:1000, rnd:0.00, atk:0.80, hold:1, fallMul:0.70, col:'#ffcf3a', draw:drawSun},
 ];
-const SEND_DIV=40;                 // こちらの得点 40 点ごとに、お邪魔1個を右へ送る（4つ消し1回＝1個）
+// v16：お邪魔の数は 得点と 別の表（ここ 1か所）。得点の式（ひとりのスコア・記録）は 変えていない
+//   1回 消すごとに 送る数＝ATK_STEP[何連鎖目]（1・3・5・7…＝合計で 1連鎖 1個・2連鎖 4個・3連鎖 9個・4連鎖 16個・5連鎖 25個・6連鎖 36個）
+//   ＋おまけ（同時に 2かたまり以上＝かたまり 1つにつき +1／4つより 多く 消した分＝2つにつき +1。1回に ATK_BONUS_MAX まで）
+const ATK_BONUS_MAX=3, MY_ATK=1;
+const RUSH={start:60000, every:30000, add:0.5};   // v16：1体との 勝負が 60秒を こえたら、30秒ごとに 両方の 攻めが 0.5倍ずつ 強くなる（長びかない ように）
+function rushMul(ms){ return ms<RUSH.start ? 1 : 1+(Math.floor((ms-RUSH.start)/RUSH.every)+1)*RUSH.add; }
+let fightMs=0;
+function atkStep(chain,cells,groups){ return (2*Math.max(1,chain)-1) + Math.min(ATK_BONUS_MAX, Math.max(0,groups-1) + Math.floor(Math.max(0,cells-4*groups)/2)); }
 const MY_DROP_MAX=6, AI_DROP_MAX=18;   // 1手で降るお邪魔の上限（こちら／相手）
-const AI_TS=20, AI_X=238, AI_Y=126;    // 右の盤面（小さく描く）
+const AI_TS=20, AI_Y=126; let AI_X=338;          // v16：相手の 盤は 右はし（layout() が 決める）    // 右の盤面（小さく描く）
 const AI_FLASH=380;
 /*AI_BEGIN ここから AI_END までは、音・絵・画面の変数を使わない（空回しで強さを測れるように）*/
 function bNew(){ return Array.from({length:FR},()=>Array(COLS).fill(0)); }
@@ -143,7 +158,7 @@ function bStep(f,groups,chain){            // 1回ぶん消す所を決める（
   for(const g of groups){ gBonus+=groupBonus(g.length); colorSet.add(f[g[0][0]][g[0][1]]); for(const rc of g) cells.push(rc); }
   const oj=new Set(); for(const [r,c] of cells) for(const [dr,dc] of DIRS){ const nr=r+dr,nc=c+dc; if(nr>=0&&nr<FR&&nc>=0&&nc<COLS&&f[nr][nc]===OJAMA) oj.add(nr+','+nc); }
   const mult=Math.max(1, CHAIN_POWER[Math.min(chain,19)] + gBonus + (COLOR_BONUS[colorSet.size]||0));
-  return {cells, oj, gain:cells.length*10*mult}; }
+  return {cells, oj, gain:cells.length*10*mult, atk:atkStep(chain,cells.length,groups.length)}; }
 function bClear(f,st){ for(const [r,c] of st.cells) f[r][c]=0; for(const s of st.oj){ const [r,c]=s.split(',').map(Number); f[r][c]=0; } }
 function bResolve(f){ let chain=0, pts=0; for(;;){ bGravity(f); const gs=bGroups(f); if(!gs.length) break; chain++; const st=bStep(f,gs,chain); pts+=st.gain; bClear(f,st); } return {chain,pts}; }
 function bTop(f,c){ let r=FR-1; while(r>=0 && f[r][c]!==0) r--; return r; }       // その列でいちばん下の空き（無ければ -1）
@@ -172,13 +187,13 @@ function aiGarbage(a,n){ let put=0; const order=[0,1,2,3,4,5].sort(()=>Math.rand
   for(let i=0;i<n;i++){ let ok=false; for(let k=0;k<COLS&&!ok;k++){ const c=order[(i+k)%COLS], r=bTop(a.f,c); if(r>=0){ a.f[r][c]=OJAMA; ok=true; put++; } } if(!ok) break; }
   return put; }
 function aiStep(a,dt){                                    // dt(ms) だけ進める。起きた事を返す：gain=得点 / dropped=降ったお邪魔 / placed / died
-  const ev={gain:0, dropped:0, placed:false, died:false, chain:0}; if(a.dead) return ev; a.t+=dt;
+  const ev={gain:0, atk:0, dropped:0, placed:false, died:false, chain:0}; if(a.dead) return ev; a.t+=dt;
   if(a.phase==='think'){ if(a.t<a.b.think) return ev;
     if(!a.plan){ a.dead=true; ev.died=true; return ev; }
     for(const [r,c,v] of a.plan) a.f[r][c]=v; a.q.shift(); a.q.push(randPair()); a.plan=null; a.chain=0; a.phase='res'; ev.placed=true; }
   if(a.phase==='flash'){ if(a.t<AI_FLASH) return ev; bClear(a.f,a.st); a.st=null; a.flash=null; a.phase='res'; }
   if(a.phase==='res'){ bGravity(a.f); const gs=bGroups(a.f);
-    if(gs.length){ a.chain++; a.st=bStep(a.f,gs,a.chain); a.flash=new Set([...a.st.cells.map(rc=>rc[0]+','+rc[1]),...a.st.oj]); a.phase='flash'; a.t=0; ev.gain=a.st.gain; ev.chain=a.chain; return ev; }
+    if(gs.length){ a.chain++; a.st=bStep(a.f,gs,a.chain); a.flash=new Set([...a.st.cells.map(rc=>rc[0]+','+rc[1]),...a.st.oj]); a.phase='flash'; a.t=0; ev.gain=a.st.gain; ev.atk=a.st.atk; ev.chain=a.chain; return ev; }
     if(a.chain===0 && a.pend>0){ const n=Math.min(a.pend,AI_DROP_MAX); ev.dropped=aiGarbage(a,n); a.pend-=n; }   // 消せなかった手の後に、お邪魔が降る
     if(bDead(a.f)){ a.dead=true; ev.died=true; return ev; }
     a.plan=bChoose(a.f,a.q[0],a.b); a.phase='think'; a.t=0; }
@@ -188,7 +203,7 @@ let sendCarry=0;                                           // こちらの得点
 function aiUpdate(dt){                                     // 相手の盤面を進め、音とお邪魔のやりとりをつなぐ
   if(!enemy || enemy.dead) return;
   const ev=aiStep(enemy,dt);
-  if(ev.gain){ enemy.carry+=ev.gain; let n=Math.floor(enemy.carry/enemy.b.div); enemy.carry-=n*enemy.b.div;
+  if(ev.atk){ enemy.carry+=ev.atk*enemy.b.atk*rushMul(fightMs); let n=Math.floor(enemy.carry+1e-9); enemy.carry-=n;          // v16：攻めは 表の数 × 相手の 強さ（あまりは 持ちこす）
     const k=Math.min(n,enemy.pend); enemy.pend-=k; n-=k;                       // まず、自分に来るお邪魔を打ち消す
     if(n>0){ pendingGarbage+=n; enemy.warn=clock(); Audio.warn(); shake(3); screenFlash('#ff5d5d',0.08,0.25); } }
   if(ev.dropped){ enemy.hitFlash=clock(); Audio.ojama(Math.min(6,ev.dropped)); }
@@ -268,7 +283,7 @@ async function resolve(){
     const mult=Math.max(1, CHAIN_POWER[Math.min(chain,19)] + gBonus + (COLOR_BONUS[colorSet.size]||0));
     const gain=cleared*10*mult; score+=gain;
     if(mode==='boss' && enemy && !enemy.dead){           // v15：得点ぶんのお邪魔を右へ送る（先に、自分に来る分を打ち消す）
-      sendCarry+=gain; let n=Math.floor(sendCarry/SEND_DIV); sendCarry-=n*SEND_DIV;
+      sendCarry+=atkStep(chain,cleared,groups.length)*MY_ATK*rushMul(fightMs); let n=Math.floor(sendCarry+1e-9); sendCarry-=n;          // v16：得点では なく 表の数
       const k=Math.min(n,pendingGarbage); pendingGarbage-=k; n-=k;
       if(n>0){ enemy.pend+=n; sentText={n,born:clock()}; shake(5); Audio.hit(); }
     }
@@ -315,7 +330,7 @@ function dropGarbage(){
 function updateLevel(){ /* 落下速度・難度は update() で連続的に算出 */ }
 function setEnemy(i){ const b=BOSSES[i];
   enemy=aiNew(b); enemy.name=b.name; enemy.fallMul=b.fallMul; enemy.col=b.col; enemy.draw=b.draw; enemy.hitFlash=0; enemy.warn=0;
-  pendingGarbage=0; sendCarry=0; }
+  pendingGarbage=0; sendCarry=0; fightMs=0; }
 function advanceBoss(){
   Audio.win(); screenFlash('#fff2c0',0.4,0.6); shake(15); const beaten=bossIdx; bossIdx++;
   if(bossIdx>=BOSSES.length){ bossClears++; try{localStorage.setItem('puyo_bossclears',bossClears);}catch(e){} winGame(); return; }  // 太陽まで倒したらクリア
@@ -402,7 +417,7 @@ const BGSTARS=[], BGMOTES=[], BGFLOWERS=[];
   for(let i=0;i<24;i++) BGFLOWERS.push({x:rnd()*476, y:436+rnd()*44, s:4.5+rnd()*6, c:1+(rnd()*4|0), ph:rnd()*6.283});
 })();
 function drawGarden(mood){
-  const t=clock()/1000, W=C.width, H=C.height;
+  const t=clock()/1000, W=VW, H=VH;
   // 空
   const sky=ctx.createLinearGradient(0,-10,0,H+10);
   if(mood==='pinch'){      sky.addColorStop(0,'#2c1030'); sky.addColorStop(0.55,'#1c0d26'); sky.addColorStop(1,'#140a18'); }
@@ -460,7 +475,24 @@ function drawGarden(mood){
     v.addColorStop(0,'rgba(255,60,60,0)'); v.addColorStop(1,'rgba(255,50,50,'+p.toFixed(3)+')');
     ctx.fillStyle=v; ctx.fillRect(-10,-10,W+20,H+20); }
 }
+function layoutPos(){          // 盤の 置き場所（毎コマ 計算。ひとり＝PC では まん中／連戦＝左に じぶん・右はしに あいて）
+  const inBoss=(mode==='boss' && state!=='title' && state!=='howto');
+  FX = PCMODE ? (inBoss ? 44 : Math.round((VW-(COLS*TS+22+100))/2)) : 24;
+  AI_X = VW-12-COLS*AI_TS - (PCMODE?20:0);
+}
+function layout(){          // v16：PC（マウスと キー・横長）は 指の ボタンを しまい、盤を 高さ いっぱい 近くまで 大きく・まん中に。スマホは 今までの 形
+  let pc=false; try{ pc=(matchMedia('(hover:hover) and (pointer:fine)').matches || window.__FP_PC===true) && innerWidth>innerHeight && innerWidth>=900; }catch(e){}          // __FP_PC は 確かめ用（点検の 道具は いつも 指の 画面に なるので）
+  PCMODE=pc; document.body.classList.toggle('pc',pc);
+  VW=pc?600:470; VH=486; layoutPos();
+  if(pc){ const bar=document.getElementById('pad'), hint=document.getElementById('hint'); const used=(bar?bar.offsetHeight:0)+(hint?hint.offsetHeight:0)+26;
+    const sc=Math.max(0.5, Math.min((innerHeight-used)/VH, (innerWidth-24)/VW)); const cw=Math.floor(VW*sc), ch=Math.floor(VH*sc);
+    VK=Math.min(3, sc*(window.devicePixelRatio||1)); C.style.width=cw+'px'; C.style.height=ch+'px'; C.style.maxWidth='none'; C.style.maxHeight='none'; }
+  else { VK=1; C.style.width=''; C.style.height=''; C.style.maxWidth=''; C.style.maxHeight=''; }
+  const bw=Math.round(VW*VK), bh=Math.round(VH*VK); if(C.width!==bw||C.height!==bh){ C.width=bw; C.height=bh; }
+}
+addEventListener('resize',()=>{ layout(); });
 function render(){
+  ctx.setTransform(VK,0,0,VK,0,0); layoutPos();
   // 画面シェイク（D2）
   let sx=0, sy=0;
   if(shakeMag>0.3){ sx=(Math.random()-0.5)*shakeMag; sy=(Math.random()-0.5)*shakeMag; }
@@ -471,7 +503,7 @@ function render(){
   ctx.save(); if(state==='title') ctx.globalAlpha=0;
   ctx.shadowColor='rgba(0,0,0,0.85)'; ctx.shadowBlur=8;
   ctx.textAlign='left'; ctx.fillStyle='#ffe27a'; ctx.font='bold 26px "Segoe UI",sans-serif'; ctx.fillText('フラワーポップ', FX, 40);
-  ctx.fillStyle='#9aa8dd'; ctx.font='12px "Segoe UI"'; if(!(mode==='boss'&&pendingGarbage>0&&state==='play')) ctx.fillText('4色 / 4つ以上で消去 / 連鎖でスコアアップ', FX, 58);
+  ctx.fillStyle='#9aa8dd'; ctx.font='12px "Segoe UI"'; if(!(mode==='boss'&&enemy)) ctx.fillText('4色 / 4つ以上で消去 / 連鎖でスコアアップ', FX, 58);          // v16：連戦の間は 出さない（「じぶん」の 札と 重なるので）
   ctx.restore();
   if(state==='title'){ renderTitle(); ctx.restore(); return; }
   if(state==='howto'){ renderHowTo(); ctx.restore(); return; }
@@ -546,7 +578,7 @@ function render(){
   if(scrFlash){ const t=(clock()-scrFlash.born)/1000;
     if(t>=scrFlash.dur){ scrFlash=null; }
     else { ctx.save(); ctx.globalAlpha=scrFlash.a*Math.max(0,1-t/scrFlash.dur);
-      ctx.fillStyle=scrFlash.col; ctx.fillRect(-sx-10,-sy-10,C.width+20,C.height+20); ctx.restore(); } }
+      ctx.fillStyle=scrFlash.col; ctx.fillRect(-sx-10,-sy-10,VW+20,VH+20); ctx.restore(); } }
   ctx.restore();
 }
 // 敵キャラ（WebなしCanvas描画）。s=大きさ, hit=被弾フラッシュ, warn=攻撃予兆
@@ -581,12 +613,23 @@ function drawPanel(){
   if(mode==='boss' && enemy){
     // v15：右はコンピューターの盤面（小さく描く）。上＝相手の顔と名前、右＝こちらの NEXT と SCORE、下＝ひとこと
     const a=enemy, bw=COLS*AI_TS, bh=ROWS*AI_TS, hit=a.hitFlash&&(clock()-a.hitFlash<180), warn=a.warn&&(clock()-a.warn<450);
-    ctx.fillStyle='rgba(8,10,24,0.7)'; ctx.fillRect(AI_X-6,FY-2,232,46);
-    ctx.save(); if(hit) ctx.translate((Math.random()-0.5)*4,(Math.random()-0.5)*4); a.draw(AI_X+18,FY+21,15,hit,warn); ctx.restore();
-    ctx.textAlign='left'; ctx.fillStyle=a.col; ctx.font='bold 14px "Segoe UI"'; ctx.fillText('あいて: '+a.name+' ('+(bossIdx+1)+'/'+BOSSES.length+')', AI_X+42, FY+15);
-    ctx.font='12px "Segoe UI"';
-    if(a.pend>0){ ctx.fillStyle='#ffd24d'; ctx.fillText('お邪魔 '+a.pend+' 個が 降るところ', AI_X+42, FY+34); }
-    else { ctx.fillStyle='#7e8bbf'; ctx.fillText('連鎖で お邪魔を送ろう', AI_X+42, FY+34); }
+    // v16：左＝じぶん（緑の 枠）と すぐ横に「つぎ」／まん中に 仕切り／右はし＝あいて（相手の 色の 枠・顔・名前）
+    const hx=AI_X-56, hw=bw+62;
+    ctx.fillStyle='rgba(8,10,24,0.78)'; ctx.fillRect(hx,FY-2,hw,46); ctx.strokeStyle=a.col; ctx.globalAlpha=0.7; ctx.lineWidth=1.5; ctx.strokeRect(hx+0.5,FY-1.5,hw-1,45); ctx.globalAlpha=1;
+    ctx.save(); if(hit) ctx.translate((Math.random()-0.5)*4,(Math.random()-0.5)*4); a.draw(hx+22,FY+21,15,hit,warn); ctx.restore();
+    ctx.textAlign='left'; ctx.fillStyle='#c9d3ff'; ctx.font='bold 12px "Segoe UI"'; ctx.fillText('あいて  '+(bossIdx+1)+' / '+BOSSES.length, hx+46, FY+14);
+    ctx.fillStyle=a.col; ctx.font='bold 16px "Segoe UI"'; ctx.fillText(a.name, hx+46, FY+35);
+    ctx.font='bold 12px "Segoe UI"'; ctx.textAlign='right';
+    if(a.pend>0){ ctx.fillStyle='#ffd24d'; ctx.fillText('▼ お邪魔 '+a.pend+' 個が 降る', AI_X+bw+3, AI_Y+bh+19); }
+    else { ctx.fillStyle='#8f9bd0'; ctx.font='12px "Segoe UI"'; ctx.fillText('連鎖で お邪魔を送ろう', AI_X+bw+3, AI_Y+bh+19); }
+    ctx.textAlign='left';
+    { const gx0=FX+COLS*TS+56, vx=Math.round((gx0+hx)/2)+0.5;          // 仕切りと VS
+      ctx.save(); ctx.strokeStyle='rgba(200,210,255,0.35)'; ctx.lineWidth=1; ctx.setLineDash([4,5]); ctx.beginPath(); ctx.moveTo(vx,FY+52); ctx.lineTo(vx,AI_Y+bh+4); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle='rgba(8,10,24,0.85)'; ctx.fillRect(vx-13,AI_Y+bh/2-10,26,20); ctx.fillStyle='#e6ebff'; ctx.font='bold 12px "Segoe UI"'; ctx.textAlign='center'; ctx.fillText('VS', vx, AI_Y+bh/2+4);
+      const rm=rushMul(fightMs); if(rm>1 && !a.dead){ const bl=0.65+0.35*Math.sin(clock()/160); ctx.globalAlpha=bl; ctx.fillStyle='rgba(60,20,0,0.85)'; ctx.fillRect(vx-30,AI_Y+bh/2+16,60,34); ctx.fillStyle='#ffb347'; ctx.font='bold 11px "Segoe UI"'; ctx.fillText('はげしさ', vx, AI_Y+bh/2+30); ctx.font='bold 13px "Segoe UI"'; ctx.fillText('×'+rm.toFixed(1), vx, AI_Y+bh/2+45); }
+      ctx.restore(); }
+    { ctx.save(); ctx.strokeStyle='#6fe0a0'; ctx.lineWidth=2; ctx.strokeRect(FX-4,FY-4,COLS*TS+8,ROWS*TS+8);          // じぶんの 枠と 札
+      ctx.fillStyle='#1f7a4c'; ctx.fillRect(FX-4,FY-24,54,17); ctx.fillStyle='#eafff2'; ctx.font='bold 12px "Segoe UI"'; ctx.textAlign='center'; ctx.fillText('じぶん', FX+23, FY-11); ctx.restore(); }
     ctx.fillStyle='rgba(6,8,20,0.92)'; ctx.fillRect(AI_X-3,AI_Y-3,bw+6,bh+6);
     ctx.strokeStyle=a.col; ctx.globalAlpha=0.55; ctx.lineWidth=1; ctx.strokeRect(AI_X-3.5,AI_Y-3.5,bw+7,bh+7); ctx.globalAlpha=1;
     ctx.fillStyle='rgba(16,21,46,0.96)'; ctx.fillRect(AI_X,AI_Y,bw,bh);
@@ -603,20 +646,20 @@ function drawPanel(){
     if(sentText){ const t=(clock()-sentText.born)/1000; if(t>1.1) sentText=null;
       else { ctx.save(); ctx.globalAlpha=Math.max(0,1-t/1.1); ctx.textAlign='center'; ctx.font='bold 15px "Segoe UI"'; ctx.lineWidth=3; ctx.strokeStyle='#201040'; ctx.fillStyle='#ffe27a';
         const s='+'+sentText.n+' おくった！'; ctx.strokeText(s, AI_X+bw/2, AI_Y+40-t*18); ctx.fillText(s, AI_X+bw/2, AI_Y+40-t*18); ctx.restore(); } }
-    const rx=AI_X+bw+12; ctx.textAlign='left';
-    ctx.fillStyle='#9fb0e8'; ctx.font='bold 13px "Segoe UI"'; ctx.fillText('NEXT', rx, AI_Y+8);
-    { const p=queue[0]; ctx.fillStyle='rgba(8,10,24,0.7)'; ctx.fillRect(rx,AI_Y+14,60,70);
-      drawPuyo(rx+30,AI_Y+33,TS*0.4,p[1],1,1); drawPuyo(rx+30,AI_Y+63,TS*0.4,p[0],1,1); }
-    ctx.fillStyle='#7e8bbf'; ctx.font='12px "Segoe UI"'; ctx.fillText('SCORE', rx, AI_Y+108);
-    ctx.fillStyle='#ffe27a'; ctx.font='bold 20px "Segoe UI"'; ctx.fillText(String(score), rx, AI_Y+130);
-    ctx.fillStyle=Audio.on?'#7CFC00':'#888'; ctx.font='12px "Segoe UI"'; ctx.fillText((Audio.on?'♪ON':'♪OFF')+' (M)', rx, AI_Y+154);
+    const rx=FX+COLS*TS+8; ctx.textAlign='left';          // v16：「つぎ」は じぶんの 盤の すぐ横（緑の 枠）
+    ctx.fillStyle='#8ff0b8'; ctx.font='bold 11px "Segoe UI"'; ctx.fillText('じぶんの', rx, FY+8); ctx.font='bold 13px "Segoe UI"'; ctx.fillText('つぎ', rx, FY+23);
+    { const p=queue[0]; ctx.fillStyle='rgba(8,10,24,0.8)'; ctx.fillRect(rx,FY+29,46,70); ctx.strokeStyle='#6fe0a0'; ctx.lineWidth=1.5; ctx.strokeRect(rx+0.5,FY+29.5,45,69);
+      drawPuyo(rx+23,FY+48,TS*0.4,p[1],1,1); drawPuyo(rx+23,FY+78,TS*0.4,p[0],1,1); }
+    ctx.fillStyle='#7e8bbf'; ctx.font='12px "Segoe UI"'; ctx.fillText('SCORE', rx, AI_Y+78);
+    ctx.fillStyle='#ffe27a'; ctx.font='bold 16px "Segoe UI"'; ctx.fillText(String(score), rx, AI_Y+97);
+    ctx.fillStyle=Audio.on?'#7CFC00':'#888'; ctx.font='12px "Segoe UI"'; ctx.font='11px "Segoe UI"'; ctx.fillText(Audio.on?'♪ON':'♪OFF', rx, AI_Y+118);
     // こちらに来るお邪魔の予告（盤面のすぐ上）
     if(pendingGarbage>0){ const bl=0.6+0.4*Math.sin(clock()/90); ctx.save(); ctx.globalAlpha=bl;
-      ctx.fillStyle='rgba(60,0,10,0.85)'; ctx.fillRect(FX,FY-24,COLS*TS,15);
-      ctx.fillStyle='#ff8d8d'; ctx.font='bold 12px "Segoe UI"'; ctx.textAlign='center'; ctx.fillText('⚠ お邪魔 '+pendingGarbage+' 個 来る！', FX+COLS*TS/2, FY-13); ctx.restore(); }
-    ctx.fillStyle='rgba(8,10,24,0.7)'; ctx.fillRect(AI_X-6,AI_Y+bh+8,232,84);
+      ctx.fillStyle='rgba(60,0,10,0.85)'; ctx.fillRect(FX+54,FY-24,COLS*TS-50,17);
+      ctx.fillStyle='#ff8d8d'; ctx.font='bold 12px "Segoe UI"'; ctx.textAlign='center'; ctx.fillText('⚠ お邪魔 '+pendingGarbage+' 個 来る！', FX+54+(COLS*TS-50)/2, FY-11); ctx.restore(); }
+    const tx=VW-244; ctx.fillStyle='rgba(8,10,24,0.7)'; ctx.fillRect(tx,AI_Y+bh+26,232,84);
     if(!bossToast){ ctx.fillStyle='#9aa8dd'; ctx.font='12px "Segoe UI"'; ctx.textAlign='left';
-      ['右は コンピューターの盤面。','連鎖すると お邪魔を送れる。','右が上まで つもれば 勝ち！'].forEach((s,i)=>ctx.fillText(s, AI_X+4, AI_Y+bh+30+i*20)); }
+      ['右はしが あいて（コンピューター）。','連鎖すると お邪魔を送れる。','あいてが 上まで つもれば 勝ち！'].forEach((s,i)=>ctx.fillText(s, tx+10, AI_Y+bh+46+i*20)); }
     drawBossToast();
     return;
   }
@@ -651,7 +694,7 @@ function drawBossToast(){                                  // v15：右の盤面
   if(!bossToast) return;
   const t=(clock()-bossToast.born)/1000;
   if(t>=3.4){ bossToast=null; return; }
-  const a=t<0.25?t/0.25:(t>2.8?Math.max(0,1-(t-2.8)/0.6):1), bx=AI_X-6, by=AI_Y+ROWS*AI_TS+8;
+  const a=t<0.25?t/0.25:(t>2.8?Math.max(0,1-(t-2.8)/0.6):1), bx=VW-244, by=AI_Y+ROWS*AI_TS+26;
   ctx.save(); ctx.globalAlpha=a;
   ctx.fillStyle='rgba(8,10,24,0.92)'; ctx.fillRect(bx,by,232,84);
   ctx.fillStyle='#ffe27a'; ctx.font='bold 12px "Segoe UI"'; ctx.textAlign='center';
@@ -664,7 +707,7 @@ function drawBossToast(){                                  // v15：右の盤面
 }
 // ── v13：タイトル画面を作り直し（大きなロゴ・はずむ花・カード型のモード選び）──
 const TITLE_DESC={endless:'じっくり、どこまでも', boss:'魚 → イノシシ → 太陽 と 花ならべ対決'};
-const TITLE_CARD={x:75,w:320,h:52,y0:214,gap:62};
+const TITLE_CARD={get x(){ return Math.round((VW-this.w)/2); }, w:320,h:52,y0:214,gap:62};
 function rrPath(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
   ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h); ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
   ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath(); }
@@ -689,7 +732,7 @@ function titleLogo(text,cx,y,size,t){
   ctx.restore();
 }
 function renderTitle(){
-  const cx=C.width/2, W=C.width, H=C.height, t=clock()/1000;
+  const cx=VW/2, W=VW, H=VH, t=clock()/1000;
   // 下地：まん中を少し明るく、ふちを暗く
   { const g=ctx.createRadialGradient(cx,150,40,cx,230,H*0.8);
     g.addColorStop(0,'rgba(90,60,150,0.30)'); g.addColorStop(0.5,'rgba(10,12,34,0.35)'); g.addColorStop(1,'rgba(4,6,18,0.80)');
@@ -753,8 +796,8 @@ function renderTitle(){
   ctx.fillText('↑ ↓ でモードを選ぶ　　P ポーズ　　M 音', cx, 467);
 }
 function renderHowTo(){
-  ctx.textAlign='center'; const cx=C.width/2;
-  ctx.fillStyle='rgba(6,9,22,0.66)'; ctx.fillRect(0,70,C.width,C.height-70);
+  ctx.textAlign='center'; const cx=VW/2;
+  ctx.fillStyle='rgba(6,9,22,0.66)'; ctx.fillRect(0,70,VW,VH-70);
   ctx.fillStyle='#fff'; ctx.font='bold 24px "Segoe UI"'; ctx.fillText('はじめに', cx, 128);
   const lines=['花を4つ以上つなげると、光になって消える。','消した数だけ、まわりの花に灯りが移る――それが連鎖。','連鎖が続くほど、スコアも大きく跳ね上がる。'];
   ctx.font='15px "Segoe UI"'; ctx.fillStyle='#cde';
@@ -765,12 +808,12 @@ function renderHowTo(){
   ctx.fillText('タップ／クリックで、はじめよう', cx, 400);
 }
 function overlay(title,col,sub){
-  ctx.fillStyle='rgba(0,0,0,0.68)'; ctx.fillRect(0,0,C.width,C.height); ctx.textAlign='center';
-  ctx.fillStyle=col; ctx.font='bold 40px "Segoe UI"'; ctx.fillText(title, C.width/2, C.height/2-20);
-  if(state==='over'){ ctx.fillStyle='#fff'; ctx.font='18px "Segoe UI"'; ctx.fillText('SCORE '+score+'   HI '+hi, C.width/2, C.height/2+18); }
+  ctx.fillStyle='rgba(0,0,0,0.68)'; ctx.fillRect(0,0,VW,VH); ctx.textAlign='center';
+  ctx.fillStyle=col; ctx.font='bold 40px "Segoe UI"'; ctx.fillText(title, VW/2, VH/2-20);
+  if(state==='over'){ ctx.fillStyle='#fff'; ctx.font='18px "Segoe UI"'; ctx.fillText('SCORE '+score+'   HI '+hi, VW/2, VH/2+18); }
   ctx.fillStyle='#aaa'; ctx.font='15px "Segoe UI"';
-  const baseY=C.height/2+52;
-  String(sub).split('\n').forEach((ln,i)=>ctx.fillText(ln, C.width/2, baseY+i*20));
+  const baseY=VH/2+52;
+  String(sub).split('\n').forEach((ln,i)=>ctx.fillText(ln, VW/2, baseY+i*20));
 }
 // ── 更新ループ ───────────────────────────────────────────────
 function update(dt){
@@ -803,7 +846,7 @@ function dangerNow(){ if(state!=='play'||busy) return false;
     for(let c=0;c<COLS;c++){ if(row[c]) return true; } }
   return false; }
 function loop(t){ const dt=lastT?Math.min(50,t-lastT):16; lastT=t;
-  if(state==='play'&&mode==='boss') aiUpdate(dt);        // v15：こちらが連鎖している間も、相手は動く
+  if(state==='play'&&mode==='boss'){ fightMs+=dt; aiUpdate(dt); }        // v15：こちらが連鎖している間も、相手は動く
   if(state==='play'&&!busy) update(dt); updateParticles(dt); render();
   const dg=dangerNow();
   if(dg&&!wasDanger) Audio.danger();                     // 天井に迫った瞬間だけ一度鳴る警報（M4）
@@ -812,6 +855,7 @@ function loop(t){ const dt=lastT?Math.min(50,t-lastT):16; lastT=t;
   requestAnimationFrame(loop); }
 // ── 初期化・入力 ─────────────────────────────────────────────
 function init(){
+  layout();
   field=Array.from({length:FR},()=>Array(COLS).fill(0));
   queue=[randPair(),randPair(),randPair()];
   score=0; level=1; totalCleared=0; chain=0; ojamaAcc=0; fallInterval=BASEFALL;
@@ -864,7 +908,7 @@ document.addEventListener('keyup', e=>{
 });
 C.addEventListener('click', (ev)=>{ Audio.ensure();
   if(state==='howto') confirmHowTo();
-  else if(state==='title'){ const rc=C.getBoundingClientRect(), px=(ev.clientX-rc.left)*C.width/rc.width, py=(ev.clientY-rc.top)*C.height/rc.height;   // v13：押したカードのモードで始まる
+  else if(state==='title'){ const rc=C.getBoundingClientRect(), px=(ev.clientX-rc.left)*VW/rc.width, py=(ev.clientY-rc.top)*VH/rc.height;   // v13：押したカードのモードで始まる
     MODES.forEach((m,i)=>{ const y=TITLE_CARD.y0+i*TITLE_CARD.gap; if(px>=TITLE_CARD.x&&px<=TITLE_CARD.x+TITLE_CARD.w&&py>=y&&py<=y+TITLE_CARD.h) menuIdx=i; });
     start(MODES[menuIdx].key); }
   else if(state==='over'){ state='title'; Audio.cursor(); } });
@@ -977,6 +1021,7 @@ const Audio=(function(){
 })();
 // ── 開始 ─────────────────────────────────────────────────────
 state='title';
+layout();
 requestAnimationFrame(loop);
 
 // ── タッチ操作（スマホ） ──────────────────────────────────────
