@@ -84,7 +84,7 @@
 'use strict';
 // ---- 00_core.js ----
 // ===== ことのはクロニクル：土台 =====
-const VERSION = 'v08', LW = 320, LH = 240, S = 3, TILE = 16;
+const VERSION = 'v09', LW = 320, LH = 240, S = 3, TILE = 16;
 const SAVE_KEY = 'kotonoha_chronicle_save_v3', OLD_SAVE_KEY = 'kotonoha_chronicle_save', OPT_KEY = 'kotonoha_chronicle_opt';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 cv.width = LW * S; cv.height = LH * S; ctx.imageSmoothingEnabled = false;
@@ -4936,8 +4936,8 @@ try { const s = Say.syn(); if (s && s.getVoices) s.getVoices(); } catch (e) { } 
 function sayKey(k, dry) {
   if (scene === 'battle' && Battle.B) {
     const B = Battle.B;
-    if (B.state === 'resolve' && B.hold) { if (k !== 'left') return false; if (!dry && Clock.now() >= B.hold.lock) { B.hold.said++; Say.speak(B.hold.text); } return true; }
-    if (B.state === 'result' && k === 'left' && B.missed.length) { if (!dry && Clock.now() >= (B.resLock || 0)) Say.speak(Battle.missedText()); return true; }
+    // v09：戦いの中では 発音しない。戦いの後（勝ち・負け）の「おぼえなおす ことば」で、えらんだ 1語だけ 読む
+    if (k === 'left' && Battle.missOn()) { if (!dry) Battle.missSay(B.mi || 0); return true; }
     return false;
   }
   if (scene === 'field' && Menu.active && Menu.view === 'book' && k === 'ok') { const w = Menu.bookRow(); if (w && !dry) Say.speak(w[0]); return true; }
@@ -5406,7 +5406,11 @@ const BT = {                                    // 戦闘の数字（ここを�
   buffStep: 0.2, buffMax: 4, guardMax: 3, healBase: 0.12, healSpi: 0.02, multi: 0.7,
   soloRound: 2,                                 // 生きている なかまが 1人の時、まものの番までに 動ける回数
   resolveMs: 780, enemyMs: 1000,
-  holdLock: 600                                  // 外れて 止まった時：「発音」「つぎへ」を 受け付けない 短い間（答えの連打で 押されないように）
+  // v09：外れ・時間ぎれでも 止まらない。正しい答え（英単語 ＝ 訳）を 窓に 出して、自動で 次へ（発音は 戦いの後の「おぼえなおす ことば」で）
+  missMs: 1300, missIdiomMs: 1600,                // 外れた時に 答えを 見せておく 長さ（ms）。3語の組は 字が 多いので 長め
+  missSkip: 600,                                // 外れた時、決定・タップの 早送りを 受け付けない 短い間（答えが 目に 入る前に 飛ばさない）
+  resLock: 500,                                 // 戦いの後の 画面：出た すぐ後は「先へ」「発音」を 受け付けない（早送りの 決定を 続けて おして 飛ばさない）
+  missRows: 6                                   // 戦いの後の「おぼえなおす ことば」：1ページの 行の数
 };
 // 時計：本当の時間で計る（コマの数では計らない）。画面が隠れている間は止まる。確かめ用に進められる（__K.advance）
 const Clock = { off: 0, hid: 0, now() { return performance.now() + this.off; } };
@@ -5443,12 +5447,12 @@ const Battle = {
   },
   // 時間で進む場面の「次」
   next() {
-    const B = this.B; if (B.hold) { B.hold = null; Say.stop(); }
+    const B = this.B;
     // v06：先へ 進む時、まだ 出ていない 光・音・数字が あれば ここで 出して、HP の棒も 追いつかせる（早送りしても 取りこぼさない）
     if (B.cues && B.cues.length) { const cs = B.cues; B.cues = []; cs.forEach(c => c.f()); } { const nw = Clock.now(); B.fx.forEach(f => { if (nw < f.t0) { f.t = 0; f.t0 = nw; } }); B.hpAt = 0; }          // 外れて 止まっていた：先へ 進む時に 読むのを やめる
     if (B.state === 'intro') { if (G.flags.tut && !B.o.tutorial) { B.state = 'choose'; B.msg = [B.sur ? 'まだ こちらに 気づいていない！' : 'どう たたかう？']; UI.sync(); } else { this.startRound(); this.nextQ(); } return; }
     if (B.state === 'resolve' || B.state === 'enemy') {
-      if (!G.party.some(m => m.hp > 0)) { B.state = 'lose'; B.msg = [(G.party.length > 1 ? 'みんな ' : '') + 'たおれてしまった…']; Snd.se('lose'); Snd.bgm(null); UI.sync(); return; }
+      if (!G.party.some(m => m.hp > 0)) { B.state = 'lose'; B.resLock = Clock.now() + BT.resLock; B.mi = 0; B.msg = [(G.party.length > 1 ? 'みんな ' : '') + 'たおれてしまった…']; Snd.se('lose'); Snd.bgm(null); UI.sync(); return; }
       if (!this.alive().length) { this.win(); return; }
       if (B.state === 'resolve' && B.qInRound >= B.roundN) { this.enemyPhase(); return; }
       if (B.state === 'enemy') this.startRound();
@@ -5611,15 +5615,25 @@ const Battle = {
     B.res = r; B.msg = r.lines.length > 3 ? [r.lines[0], r.lines[r.lines.length - 2], r.lines[r.lines.length - 1]].filter((s, i, a) => a.indexOf(s) === i) : r.lines.slice(0, 3); B.turn++; B.qInRound++;
     if (HD.plan) HD.plan(this, B, r, 'act');          // v06：見せ方（当たる瞬間 r.hit に 光・音・数字・HP）
     if (r.se && !r.hit) Snd.se(r.se); if (r.notice) Snd.se('notice'); B.state = 'resolve';
-    // 外れ・時間ぎれ：自動では 進めずに 止める（「発音」と「つぎへ」）。当たりは 今までの速さ
-    if (miss) { B.hold = { text: sayText, lock: Clock.now() + BT.holdLock, said: 0 }; this.wait(Infinity); } else { B.hold = null; this.wait(r.dur); }
+    // v09：外れ・時間ぎれでも 止めない。答えの行（英単語 ＝ 訳）を 読める間だけ 見せて、自動で 次へ（決定・タップで 早送り）
+    if (miss) { r.miss = true; r.dur = Math.max((r.hit || 0) + 700, q.idiom ? BT.missIdiomMs : BT.missMs); } this.wait(r.dur);
     Input.clear(); UI.sync(); return true;
   },
   win() {
     const B = this.B; B.state = 'result'; G.party.forEach(m => { if (m.hp <= 0) m.hp = 1; }); G.battles++; B.es.forEach(e => B.gold += e.d.gold || 0); G.gold += B.gold;
-    B.msg = ['まものは しずまった！']; B.resLock = Clock.now() + BT.holdLock; Snd.se('win'); Snd.bgm(null); Input.clear(); UI.sync();
+    B.msg = ['まものは しずまった！']; B.resLock = Clock.now() + BT.resLock; B.mi = 0; Snd.se('win'); Snd.bgm(null); Input.clear(); UI.sync();
   },
-  missedText() { return this.B.missed.slice(0, 3).map(w => w.startsWith('i:') ? w.slice(2) : w).join('. '); },
+  // v09：戦いの後の「おぼえなおす ことば」。その戦いで 外した語を 全部（ページ）。1語ずつ、その語だけ 発音する
+  missOn() { const B = this.B; return !!B && (B.state === 'result' || B.state === 'lose') && B.missed.length > 0; },
+  missWord(i) { const w = this.B.missed[i]; return w == null ? '' : w.startsWith('i:') ? w.slice(2) : w; },
+  missLine(i) { const w = this.B.missed[i]; return w.startsWith('i:') ? w.slice(2) + ' ＝ ' + (IDIOMS.find(x => x[1].join(' ') === w.slice(2)) || [''])[0] : w + ' ＝ ' + WORD_BY[w][2]; },
+  missPages() { return Math.max(1, Math.ceil(this.B.missed.length / BT.missRows)); },
+  missMove(d) { const B = this.B, n = B.missed.length; if (n < 2) return; B.mi = (B.mi + d + n) % n; Say.stop(); Snd.se('move'); },
+  // 行を えらんで、その語だけ 読む（おした その場で 呼ぶ事。スマホは「人が おした」知らせの中でしか 鳴らない）
+  missSay(i) { const B = this.B; if (!this.missOn() || i < 0 || i >= B.missed.length) return false; if (Clock.now() < (B.resLock || 0)) return true; B.mi = i; Say.speak(this.missWord(i)); return true; },
+  // 絵の中の どこを おしたか：行の番号（0〜）／'next'＝「さきへ すすむ」／null
+  missAt(px, py) { const B = this.B, p0 = Math.floor(B.mi / BT.missRows) * BT.missRows, y0 = this.missY(); if (px >= 208 && px <= 310 && py >= 198 && py <= 226) return 'next'; if (px < 10 || px > 310 || py < y0) return null; const i = Math.floor((py - y0) / 20); return i < BT.missRows && p0 + i < B.missed.length ? p0 + i : null; },
+  missY() { const B = this.B; return 46 + (B.state === 'result' ? Math.min(2, B.ups.length) : 0) * 12; },
   finish() {
     const B = this.B, o = B.o, lost = B.state === 'lose'; Say.stop(); this.B = null; scene = 'field'; Snd.bgm(Field.song()); Input.clear(); Input.hold();          // 戦いの中で 押していた方向で、そのまま 歩き出さない
     if (lost) { if (o.onLose) o.onLose(); else { restAll(); Field.enter('inn', INN_BED[0], INN_BED[1], 0); Dlg.show([['', (G.party.length > 1 ? 'みんな ' : '') + 'たおれてしまった…\n気がつくと 里の やどに いた。']]); } }
@@ -5633,10 +5647,8 @@ const Battle = {
     PFX.update(dt); if (B.cues && B.cues.length && B.res) { const t = now - B.res.t0; B.cues = B.cues.filter(c => { if (t >= c.t) { c.f(); return false; } return true; }); }
     if (!B.hv) { B.hv = B.es.map(e => e.hp); B.pv = G.party.map(m => m.hp); }
     if (now >= (B.hpAt || 0)) { const k = Math.min(1, dt / 260); B.es.forEach((e, i) => { B.hv[i] += (Math.max(0, e.hp) - B.hv[i]) * k; }); G.party.forEach((m, i) => { if (B.pv[i] == null) B.pv[i] = m.hp; B.pv[i] += (m.hp - B.pv[i]) * k; }); }
-    // 外れて 止まっている：◀＝発音（押した その場で 鳴らす＝sayKey）・▶ か 決定＝つぎへ。出た直後は 受け付けない
-    if (B.state === 'resolve' && B.hold) { if (now < B.hold.lock) { Input.clear(); return; } let k; while ((k = Input.take())) { if (k === 'right' || k === 'ok') { Snd.se('ok'); this.next(); return; } } return; }
     // 動きの 途中でも、決定で 早送りできる（v06。出た すぐ後の 0.26秒は 受け付けない）
-    if (B.state === 'intro' || B.state === 'resolve' || B.state === 'enemy') { let ff = false, k; while ((k = Input.take())) if (k === 'ok') ff = true; if (now >= B.until) this.next(); else if (ff && B.state !== 'intro' && B.res && B.res.hit && now - B.res.t0 >= 260) { Snd.se('ok'); this.next(); } return; }
+    if (B.state === 'intro' || B.state === 'resolve' || B.state === 'enemy') { let ff = false, k; while ((k = Input.take())) if (k === 'ok') ff = true; if (now >= B.until) this.next(); else if (ff && B.state !== 'intro' && B.res && (B.res.miss && B.state === 'resolve' ? now - B.res.t0 >= BT.missSkip : B.res.hit && now - B.res.t0 >= 260)) { Snd.se('ok'); this.next(); } return; }          // v09：外れた時は 0.6秒の後から 早送りできる
     if (B.state === 'choose') { let k; while ((k = Input.take())) { if (k === 'up') return this.setMode('4'); if (k === 'right') return this.setMode('2'); if (k === 'down') return this.setMode('i'); if (k === 'ok') return this.setMode(OPT.mode); if (k === 'left' && this.itemList().length) { B.state = 'item'; B.itemI = 0; Snd.se('ok'); UI.sync(); return; } } return; }
     if (B.state === 'item') {
       const ls = this.itemList(); let k;
@@ -5652,7 +5664,20 @@ const Battle = {
       let k; while ((k = Input.take())) { if (B.q.slots[k]) { this.choose(k); return; } }
       if (now >= B.deadline) this.choose(null); return;
     }
-    if (B.state === 'result' || B.state === 'lose') { let k; while ((k = Input.take())) { if (k === 'ok' || k === 'cancel') { Snd.se('ok'); this.finish(); return; } } }
+    // 戦いの後：決定＝先へ（発音しなくても 1回で 進む）。外した語が あれば ▲▼＝えらぶ・◀＝その語の 発音（sayKey が おした その場で 読む）
+    if (B.state === 'result' || B.state === 'lose') { if (now < (B.resLock || 0)) { Input.clear(); return; } let k; while ((k = Input.take())) { if (k === 'ok' || k === 'cancel') { Snd.se('ok'); this.finish(); return; } if (B.missed.length && (k === 'up' || k === 'down')) this.missMove(k === 'up' ? -1 : 1); } }
+  },
+  // v09：戦いの後の「おぼえなおす ことば」の窓（画面いっぱい。勝った時も 負けた時も）。行は 20＝ことば帳と 同じ 高さ（指で おせる）
+  drawMiss() {
+    const B = this.B, n = B.missed.length, per = BT.missRows, pg = Math.floor(B.mi / per), P = this.missPages(), y0 = this.missY(), touch = UI.touch(), lk = Clock.now() < (B.resLock || 0);
+    WIN(8, 8, 304, 224);
+    if (B.state === 'result') { T('まものは しずまった！' + (B.gold ? '　おかね ＋' + B.gold : ''), 18, 16, { size: 10, color: '#ffe9a0' }); B.ups.slice(0, 2).forEach((s, i) => T(s, 18, 30 + i * 12, { size: 9, color: '#8aff9a' })); }
+    else T(B.msg[0] || 'たおれてしまった…', 18, 16, { size: 10, color: '#ffb0a0' });
+    T('おぼえなおす ことば（' + n + '）', 18, y0 - 13, { size: 8, color: '#b8c4f0' }); T(Say.note || (touch ? '行を おすと 🔊 発音' : '▲▼ えらぶ・◀ 🔊 発音'), 304, y0 - 13, { size: 8, align: 'right', color: Say.note ? '#ffb0a0' : '#b8c4f0' });
+    for (let i = 0; i < per && pg * per + i < n; i++) { const k = pg * per + i, y = y0 + i * 20, on = k === B.mi, s = this.missLine(k); R(12, y, 296, 19, on ? '#3a5ac0' : '#0c1238'); T('🔊', 16, y + 5, { size: 9, color: on && Say.on ? '#ffe066' : '#9aa0c0' }); let sz = 11; while (sz > 6 && TW(s, sz) > 268) sz--; T(s, 34, y + (sz >= 10 ? 4 : 6), { size: sz, color: on ? '#fff' : '#e8ecff' }); }
+    if (P > 1) T((pg + 1) + '/' + P + '　' + (touch ? '上下に すべらせて 送る' : '▲▼ で 送る'), 18, 191, { size: 8, color: '#b8c4f0' });
+    R(210, 200, 98, 24, lk ? '#27305e' : '#2e7d32'); T(touch ? 'さきへ すすむ' : '決定：すすむ', 259, 207, { size: 10, align: 'center', color: lk ? '#9aa0c0' : '#fff' });
+    T(touch ? '発音しなくても 右の ボタンか「決定」で 進む' : '', 18, 209, { size: 7, color: '#8f9bc8', shadow: false });
   },
   draw() {
     const B = this.B; if (!B) return; const z = B.o.zone || 'plain', now = Clock.now(), pn = performance.now();
@@ -5723,7 +5748,7 @@ const Battle = {
     if (B.state === 'intro') { const a = boss ? (it0 < .25 ? 1 - it0 * 2 : it0 > .45 && it0 < .6 ? (0.6 - it0) * 5 : 0) : Math.max(0, 0.8 - it0 * 4); if (a > 0) R(0, 0, LW, 134, (boss && it0 < .25 ? 'rgba(20,10,40,' : 'rgba(255,255,255,') + a.toFixed(2) + ')'); if (boss && it0 > .5) T(B.es[0].d.name, 160, 12, { size: 16, align: 'center', color: '#ffe9a0' }); }
     // まもり・きあい
     let sx = 316; const tag = (s, c) => { const w = TW(s, 9) + 8; sx -= w; R(sx, 3, w - 2, 13, 'rgba(10,16,50,.72)'); T(s, sx + 3, 5, { size: 9, color: c }); };
-    if (B.state !== 'intro') { if (B.guard) tag('まもり×' + B.guard + (B.counter ? '（返し' + B.counter + '）' : ''), '#8ad0ff'); if (B.buff) tag('きあい×' + B.buff, '#ffc060'); if (B.state !== 'choose' && B.state !== 'item') { if (B.mode === 'i') tag('しかけ中', '#ff9a8a'); else if (B.mode === '2') tag('2たく', '#c8b0ff'); } if (B.sur) tag('気づいていない', '#a8e8ff'); if (B.roundN && B.state !== 'choose' && B.state !== 'item') tag('まものの番まで ' + Math.max(0, B.roundN - B.qInRound), '#ffe9a0'); }
+    if (B.state !== 'intro' && !this.missOn()) { if (B.guard) tag('まもり×' + B.guard + (B.counter ? '（返し' + B.counter + '）' : ''), '#8ad0ff'); if (B.buff) tag('きあい×' + B.buff, '#ffc060'); if (B.state !== 'choose' && B.state !== 'item') { if (B.mode === 'i') tag('しかけ中', '#ff9a8a'); else if (B.mode === '2') tag('2たく', '#c8b0ff'); } if (B.sur) tag('気づいていない', '#a8e8ff'); if (B.roundN && B.state !== 'choose' && B.state !== 'item') tag('まものの番まで ' + Math.max(0, B.roundN - B.qInRound), '#ffe9a0'); }
     // 英単語の札（熟語の時は 日本語の意味と、作りかけの3語）
     if (ask && B.q) {
       const e = B.es[B.target], M = MON[e.id], h = IH(M.color) * M.sc, q = B.q;
@@ -5768,20 +5793,13 @@ const Battle = {
       T(UI.touch() ? '上下に すべらせて えらぶ・下の ボタンで 使う' : '▲▼ えらぶ・決定 使う・◀ もどる', 100, 227, { size: 8, align: 'center', color: '#b8c4f0' });
     } else if (B.state === 'result') {
       const ls = ['まものは しずまった！' + (B.gold ? '　おかね ＋' + B.gold : '')].concat(B.ups.slice(0, 2)); ls.forEach((s, i) => T(s, 10, 141 + i * 14, { size: 10, color: i ? '#8aff9a' : '#ffe9a0' }));
-      let y = 141 + ls.length * 14 + 2; if (B.missed.length) { T('おぼえなおす ことば', 10, y, { size: 8, color: '#b8c4f0' }); T(Say.note || '◀ 🔊 発音', 190, y, { size: 8, align: 'right', color: Say.note ? '#ffb0a0' : Say.on ? '#ffe066' : '#ffe9a0' }); y += 11; B.missed.slice(0, 3).forEach(w => { const s = w.startsWith('i:') ? w.slice(2) + ' ＝ ' + (IDIOMS.find(x => x[1].join(' ') === w.slice(2)) || [''])[0] : w + ' ＝ ' + WORD_BY[w][2]; T(s, 10, y, { size: TW(s, 10) > 184 ? 8 : 10 }); y += 13; }); }
       if (((pn / 380) | 0) % 2) T('▼', 186, 225, { size: 9, color: '#ffe9a0' });
     } else {
       const last = B.msg.length - 1, hl = B.state === 'resolve' && B.msg.length > 1;
       B.msg.slice(0, 3).forEach((s, i) => { const big = hl && i === last; let sz = big ? 12 : 11; if (TW(s, sz) > 182) sz = 9; while (sz > 6 && TW(s, sz) > 184) sz--;          /* v05：長い行（3語 ＝ 意味）は 窓に 入るまで 小さくする */ T(s, 10, 144 + i * 18, { size: sz, color: big ? '#ffe9a0' : '#fff' }); });
-      if (B.state === 'resolve' && B.hold) {
-        // 外れて 止まっている：「発音」と「つぎへ」（キー・下のボタン・この絵を 直に 押す、の どれでも）
-        const lk = now < B.hold.lock, c = lk ? '#9aa0c0' : '#fff';
-        R(6, 203, 93, 22, Say.on ? '#3a5ac0' : '#0c1238'); R(6, 203, 15, 22, '#f0a030'); T('◀', 13.5, 210, { size: 8, align: 'center', shadow: false, color: '#fff' }); T('🔊 発音', 60, 208, { size: 11, align: 'center', color: c });
-        R(101, 203, 93, 22, '#0c1238'); R(101, 203, 15, 22, '#a878f4'); T('▶', 108.5, 210, { size: 8, align: 'center', shadow: false, color: '#fff' }); T('つぎへ', 155, 208, { size: 11, align: 'center', color: c });
-        if (Say.note) T(Say.note, 100, 227, { size: 8, align: 'center', color: '#ffb0a0' });
-      }
       if (B.state === 'lose' && ((pn / 380) | 0) % 2) T('▼', 186, 225, { size: 9, color: '#ffe9a0' });
     }
+    if (this.missOn()) this.drawMiss();
   }
 };
 
@@ -5971,14 +5989,14 @@ const Drag = {
   TH: 14, BACK: 8, MAX: 56, id: null, x0: 0, y0: 0, x: 0, y: 0, dir: null, moved: false, dead: false, on: '', t0: 0, rep: 0, ctx: '', done: false, taps: {}, el: null, knob: null,
   // その向きを すべらせて 入れてよいか（言葉の 出ている ボタンの 向きは、ボタンだけで 入れる）
   ok(d) {
-    const B = scene === 'battle' ? Battle.B : null, ud = d === 'up' || d === 'down'; if (B) return B.state === 'item' && ud;
+    const B = scene === 'battle' ? Battle.B : null, ud = d === 'up' || d === 'down'; if (B) return (B.state === 'item' || (Battle.missOn() && B.missed.length > 1)) && ud;          // v09：戦いの後の「おぼえなおす ことば」も 上下に すべらせて 送る
     if (scene === 'title' && !Dlg.active) return ud;          // 題：横は「決定」と 同じ 働き（時間・音が 切り替わる）なので、すべらせては 入れない
     if (scene === 'field' && !Dlg.active && Pick.active) return ud;
     if (scene === 'field' && !Dlg.active && Menu.active) return ud || Menu.view === 'party' || Menu.view === 'book';          // どうぐ・せってい：横は「使う／もどる／切り替え」なので 入れない。なかま・ことば帳の 横は ページめくり
     return true;
   },
   // 止めている間に くり返す 場面（えらぶ窓だけ。歩く所は Input.dir が 見る）
-  list() { const B = scene === 'battle' ? Battle.B : null; return B ? B.state === 'item' : scene === 'title' ? !Dlg.active : scene === 'field' && !Dlg.active && (Pick.active || Menu.active); },
+  list() { const B = scene === 'battle' ? Battle.B : null; return B ? B.state === 'item' || Battle.missOn() : scene === 'title' ? !Dlg.active : scene === 'field' && !Dlg.active && (Pick.active || Menu.active); },
   key() { const B = scene === 'battle' ? Battle.B : null; return scene + '|' + (Dlg.active ? 1 : 0) + (Pick.active ? 1 : 0) + (Menu.active ? 'm' + Menu.view : '') + '|' + (scene === 'field' && G ? G.map : '') + (scene === 'field' && (Field.nap || Field.flash > 0) ? 'z' : '') + '|' + (B ? B.state : ''); },
   set(d) { if (d === this.dir) return; if (this.dir) Input.up(this.dir); this.dir = d && this.ok(d) ? d : null; if (this.dir) { this.fired = true; Input.down(this.dir); this.rep = performance.now() + 480; if (!this.done) { this.done = true; document.body.classList.add('dragged'); } } this.show(); },
   start(e, on) { this.id = e.pointerId; this.x0 = this.x = e.clientX; this.y0 = this.y = e.clientY; this.dir = null; this.moved = false; this.fired = false; this.dead = false; this.on = on; this.t0 = performance.now(); this.ctx = this.key(); },
@@ -6064,24 +6082,25 @@ const UI = {
     if (on === 'ok') { Input.down('ok'); Input.up('ok'); return; }
     if (on !== 'cv') return;
     const rc = cv.getBoundingClientRect(), px = (cx - rc.left) / rc.width * LW, py = (cy - rc.top) / rc.height * LH, B = scene === 'battle' ? Battle.B : null;
-    // v05：絵の中の「発音」「つぎへ」・ことば帳の行を 直に 押せる
-    if (B && B.state === 'resolve' && B.hold) { if (py >= 200 && py <= 228) { if (px >= 4 && px < 100) sayKey('left'); else if (px >= 100 && px < 196) Input.q.push('right'); } return; }
-    if (B && B.state === 'result' && B.missed.length && px >= 120 && px < 196 && py >= 150 && py < 200) { sayKey('left'); return; }
+    // v09：戦いの後の「おぼえなおす ことば」：行を おすと その語だけ 発音・「つぎへ」で 先へ。行の 外を おしても 進まない（おしまちがえて 飛ばさない）
+    if (B && Battle.missOn()) { const at = Battle.missAt(px, py); if (at === 'next') Input.q.push('ok'); else if (at != null) Battle.missSay(at); return; }
+    // v09：戦いの 動きの 途中（答えた後・まものの番）は、絵を おすと 早送り（決定と 同じ）
+    if (B && (B.state === 'resolve' || B.state === 'enemy')) { Input.q.push('ok'); return; }
     if (scene === 'field' && Menu.active && Menu.view === 'book') { const i = Math.floor((py - 34) / 20); if (i >= 0 && i < 9 && Menu.setRow(i)) sayKey('ok'); return; }
     if (scene === 'title' || scene === 'scroll' || Dlg.active || Pick.active || (scene === 'battle' && Battle.B && (Battle.B.state === 'result' || Battle.B.state === 'lose'))) Input.q.push('ok');
   },
   // 下のボタンの字を、今の場面に合わせる（戦闘の問題の時は 答えを出す）。字の 無い 矢印は かくす（v07）
   sync() {
     Drag.tick();
-    const B = scene === 'battle' ? Battle.B : null, ask = B && B.state === 'ask', hold = !!(B && B.state === 'resolve' && B.hold), resS = !!(B && B.state === 'result' && B.missed.length), key = scene + '|' + (B ? B.state + '|' + B.asked + '|' + B.mode + '|' + B.actor + (hold ? '|h' : '') + (resS ? '|m' : '') + (Say.note ? '|n' : '') : '') + '|' + (Dlg.active ? 1 : 0) + (Pick.active ? 'p' : ''); if (key === this.last) return; this.last = key;
+    const B = scene === 'battle' ? Battle.B : null, ask = B && B.state === 'ask', resS = !!(B && Battle.missOn()), resN = resS ? B.missed.length : 0, key = scene + '|' + (B ? B.state + '|' + B.asked + '|' + B.mode + '|' + B.actor + (resS ? '|m' + resN : '') + (Say.note ? '|n' : '') : '') + '|' + (Dlg.active ? 1 : 0) + (Pick.active ? 'p' : ''); if (key === this.last) return; this.last = key;
     const arrow = ARROW, CH = { up: '4つから', right: '2たく', down: 'しかける（3語）', left: 'どうぐ' };
     DIRS.forEach(d => {
       const b = this.btn[d]; if (!b) return; const sl = ask ? B.q.slots[d] : null;
       const idi = ask && B.q.idiom;
       b.querySelector('.ic').textContent = ask && !idi ? arrow[d] + ' ' + skn(G.party[B.actor], d) : arrow[d];
-      const tx = sl ? sl.text : hold ? (d === 'left' ? (Say.note ? '発音できません' : '🔊 発音') : d === 'right' ? 'つぎへ' : '') : resS ? (d === 'left' ? (Say.note ? '発音できません' : '🔊 発音') : '') : (B && B.state === 'choose' ? (d === 'left' && !Battle.itemList().length ? '' : CH[d]) : B && B.state === 'item' ? (d === 'left' ? 'もどる' : d === 'right' ? '使う' : '') : '');
+      const tx = sl ? sl.text : resS ? (d === 'left' ? (Say.note ? '発音できません' : '🔊 発音') : resN > 1 && d === 'up' ? '前の ことば' : resN > 1 && d === 'down' ? '次の ことば' : '') : (B && B.state === 'choose' ? (d === 'left' && !Battle.itemList().length ? '' : CH[d]) : B && B.state === 'item' ? (d === 'left' ? 'もどる' : d === 'right' ? '使う' : '') : '');
       b.querySelector('.tx').textContent = tx;
-      b.classList.toggle('ans', !!ask); b.classList.toggle('off', (!!ask && !sl) || (hold && d !== 'left' && d !== 'right')); b.classList.toggle('hid', !tx);
+      b.classList.toggle('ans', !!ask); b.classList.toggle('off', !!ask && !sl); b.classList.toggle('hid', !tx);
     });
     document.body.classList.toggle('battle', !!B);
   }
