@@ -92,7 +92,7 @@
 'use strict';
 // ---- 00_core.js ----
 // ===== ことのはクロニクル：土台 =====
-const VERSION = 'v14', LW = 320, LH = 240, S = 3, TILE = 16;
+const VERSION = 'v15', LW = 320, LH = 240, S = 3, TILE = 16;
 const SAVE_KEY = 'kotonoha_chronicle_save_v3', OLD_SAVE_KEY = 'kotonoha_chronicle_save', OPT_KEY = 'kotonoha_chronicle_opt';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 cv.width = LW * S; cv.height = LH * S; ctx.imageSmoothingEnabled = false;
@@ -4499,10 +4499,151 @@ const LISTEN2_SRC = `
 LISTEN2_SRC.trim().split('\n').forEach(l => { const r = l.split('|'); if (!W2[r[7]] || LIS_BY[r[0]]) return; const q = { id: r[0], en: r[1], ja: r[2], ans: r.slice(3, 7), word: r[7], c2: 1 }; LISTEN.push(q); LIS_BY[q.id] = q; });
 const IDIOM_N2 = Object.keys(I2).length, LISTEN_N2 = LISTEN.filter(x => x.c2).length;
 
+// ---- 01k_zone.js ----
+// ===== v15：語の 章と 場所（3,288語を 第1章〜第4章へ 重ならないように 分けた）=====
+// 元＝work/v15/wari.js（手で 直さない。直す時は work/v15/wake_moto.txt か wari.js を 直して、根で node work/v15/wari.js）
+//   WCH_SRC[章]＝その章の 語を、4つの 場所の 枠（0〜3）ごとに 持つ。CH_ZONES[章]＝その 枠が 今 どの 場所の 印か。
+//   p 草原／c こだまの洞／m 風見の峰／f 森／n しおり野／t 紙すきの谷／k 星見の時計塔／l かえらずの書庫。w[8]＝その語が 今 出る 場所（前からの 印 w[7] は そのまま）
+//   ★ 第3章・第4章は まだ 無いので、その 語は 第2章の 4つの 場所で 出す。章が できたら、CH_ZONES の その章の 行を 新しい 場所の 印 4つに 変えるだけで、語が 移る（きろくの 鍵は 語なので、ことば帳・おぼえなおしは そのまま）
+const CH_ZONES = { 1: ['p', 'c', 'm', 'f'], 2: ['n', 't', 'k', 'l'], 3: ['n', 't', 'k', 'l'], 4: ['n', 't', 'k', 'l'] };
+const WCH_SRC = {
+  1: [
+    'avoid delay gather improve replace select familiar generous rural ordinary benefit habit harvest opportunity purpose tradition arrive decide collect climb choose dangerous expensive different careful favorite dictionary answer guide notice search honest brave direction path companion carry follow visit return cross lend build travel greet welcome plant feed wave rest hurry cheerful friendly peaceful simple fresh lonely tidy proud polite wide neighbor festival market bridge luggage harbor cottage meadow stream hill farmer advice gift reason crowd distance map additional adjective affair appropriate association audience average background badly battery beginning belly bit boiled bonus brand carrot champagne cheap cheque clearly comparative concern contact container count curry dam death description diet director disappointing double drawing drug drugstore elevator endangered ending envy episode especially euro exist expert expression fool forever fortunately fridge friendship frightening further garlic government gram grandchild greatly gun half-price handle hate heating hero highway honey honor hunter ill impatient knowledge law lose mall onion organize original pack partly photographer pilgrim plastic plate possible probably punctuation quality racket rather recycle refer represent roast romantic rope running sauce screw send seriously shampoo shot significant situation sock south spill statue style sunlight support surname tap temperature terrify therefore toothbrush track traffic training uncomfortable understand underwater unforgettable unhealthy wet worse writing youth bacon baker bakery broccoli butcher cabbage cabin carpet checkout cucumber curtain cushion discount flavor gardening ginger goods gravy greenhouse household housework hut lettuce loaf lodge mustard peanut penny pie pillow pineapple popcorn pork purse raspberry salmon shopper shrimp spice spinach strawberry tuna',
+    'examine hesitate observe recover remind reveal warn anxious fragile obvious accurate evidence shortage solution wound forget invite share foreign important popular strange quiet language forest library future disappear whisper explore narrow empty echo shadow entrance silence hide shine crawl dig illuminate conceal tremble investigate detect vanish gaze stumble descend drip glow dim damp hollow mysterious invisible cautious faint vast hidden sharp chilly darkness crystal passage depth flame torch chamber mystery clue trap ceiling pillar riddle candle rumor advanced advertisement appear appearance atom attitude awful badminton banking base beg being bride brilliant bush camping cash chart chat chili chimpanzee comb comfortable complaint confuse cost crime dancer daylight dinosaur dishonest disturb dizzy download dressed easily editor escalator ever fall far fashion feather fence film finally flea float garage gate glove granny guidebook hardly harm hiking hug image increase indoor instead kilogram latest leisure lifestyle lock lover married max meter method military napkin native normal operate orphan overweight painter pan part pasta perfectly pity policewoman possibly pride quit rate regularly research schoolwork serve sink society speed spoon stamp stuff supper surfing uneasy unfair unlike violin washing-up wedding whole wild windy basement beast blind burglar capture cave chase choke coffin criminal deadly detective drown fright glimpse glint hazard hunt monster motionless phantom pit poison poisonous scare scared scary seize shadowy shiver silent skeleton spider stare suspect suspicion terrified terror theft threat trace',
+    'achieve decline encourage persuade predict prevent refuse enormous rapid severe urgent climate emergency borrow explain discover agree continue imagine crowded weather village voice courage journey approach rescue survive steep calm distant cliff breeze signal scenery thunder reach slip freeze endure overcome struggle challenge attempt melt scatter advance retreat breathe soar lead exhausted rough slippery frozen violent remote visible mighty sudden bare stormy summit slope altitude avalanche ridge valley glacier horizon fog storm lightning shelter obstacle effort limit strength accident across aisle angrily apologize apply armchair athlete attractive automatically barbecue besides blanket bulb businesswoman castle chain chest chin column communication confident confused convenience cooker danger debate developed diamond die difficulty direct disappointed discussion duck earth educational experience explanation folder fork fried gender golf handbag impossible inch joy mad mark marry mosque nearly noon north novel passenger photograph pill pilot plenty population production pull record relax robin ruin sandy semester singular spaghetti string strongly succeed success surprised symbol target thirsty thought thunderstorm trade traditional trouble unit weekly weep well-known yeah accomplish athletic attain breath breathless challenging champion climber compete conquer courageous defeat determination fitness freezing gymnastics hardship helmet lung muscle oxygen patience resist steady strengthen survival survivor tiring tournament triumph victory workout',
+    'abandon admire afford announce complain consider destroy suffer ancient permanent reluctant valuable advantage consequence victim poverty desire permission receive repair prepare wonder protect necessary promise memory meaning secret treasure escape wander curious gentle legend guardian forgive regret inherit preserve restore wither bloom mourn cherish vow recall decay obey betray defend seek sacred eternal faithful fragrant solemn wise humble noble grateful timid elderly forgotten ancestor heritage wisdom sorrow oath ruins root branch soul fate grave monument generation blessing curse prayer burden gratitude timber moss advise armed beer behavior bite bury businessman center chess childhood classic clown creature deeply depend dust earn enough exactly extra freedom gas good-looking grandson grilled inspiration license major medical metal mistake mix mug museum mushroom negative omelet opinion oven petrol pressure pretend print public rating receipt receptionist reply roll safe sailing sense sleepless softly stadium staff structure suit tape teenager tie title toothache unfortunately uniform unknown unpleasant usual view west affection ant ape beaver beloved bless boldly breed carelessly crow cultivate curiously devotion divine dolphin fade giraffe gorilla hatch heal holy jungle lifelong log maple mosquito nectar parrot rainforest sadness swarm sympathy turtle typically whale',
+  ],
+  2: [
+    'agency alright area attention bake belong belt blonde brake cafeteria certain chapter clear contrast creativity crown daily dentist desert disagree elephant even expect final fit flood force graduate granddad guard happiness host indeed inner knock labor laziness lemonade mainly material menu noun oak online perhaps police pour power private progressive psychologist ray reflect response right-hand sake scarf schedule seem slowly source spread stove successfully suggest sunglasses superstar swimsuit tights value wallet website wood worst zone aboard absent absolutely accompany addressee afterward aggressive animated announcement arrival attach avenue bitter bold border bull calf carriage cattle coastal crop crossing crossroads daisy definite deliver delivery democratic depart departure destination dirt district eastern enclose environmental extreme fallen faraway farewell farming farmland farther farthest ferry fetch flock forth frost furthest glide global greeting habitat hasty herd hop inform invitation jog lamb leap locate location lorry lovingly mailbox march marked mild mile misty mud mule nearby neighborhood normally northern nowhere otherwise outdoor outdoors pace package parcel parental pond positive positively possessive postcard postman railroad railway rainfall region roadside rolling sand scenic sidewalk signature signpost soil someplace sore southern strangely straw sunrise sunset telegram terribly toss trail transport transportation trustworthy unfold unpack van voyage wagon westward wetland wildlife wrap wrapping',
+    'adult air ambition amused annoying apartment appointment appreciate asleep bench boil cab certainly chirp clone communicate company control court cupboard diary drawer establish fail figure flour fry imagination importantly inexpensive insect interest joke kilometer kindly kit landscape lane loose maker member model nowadays official pear physically playful prediction printer pro quiz rap report request rob round roundabout runner scene script sew shade sightseeing skating skiing sleepy slim smooth steak stranger teenage uncertain upstairs walking weak absorb accidental adorable adverbial awesome barely barrel basin bathe beautifully bin blend brass brick bronze builder canal closely combine construct cotton craft creator crush damaged delicate designer diligent disabled dissolve dive dusty efficient evenly exclusive fasten filter flow fold fountain fragment fur hammer handy humid incredibly industrial ingredient ink iron jar jug kettle knit layer lightly liquid mash mechanic mechanical mend mineral modify moisture needle nonetheless oily organic pattern pipe pot pottery powder practical press process pump pure purify rebuild recycled recycling regional reproduce resource rubber rudely sculpture seawater second-hand shallow sheet silk solid spoil sponge steadily steam steel sticky stir storage stretch stricken strip stripe supply surface swell tank technique tide tighten tightly tile transform trim twist unbelievable unclear unemployed unlucky warmly waterfall wax wire workshop worn',
+    'accept act adventure apart architecture argument basic boss capital centimeter cheek chef chemical choice claim coin commitment compare context cooking country countryside create creative cricket dead deal east embarrassing error extremely fascinating greedy horror independence indicate invade kilo lack lake lively manage net next occupation oil oppose opposite organized pea pence pepper performance pleased political raincoat raise recently reunion scissors silver simply skateboarding snowboarding soda state stomach strategy task thief timetable unhappy vocabulary wealth widely able amount angle annual annually approximately arithmetic astronomer atmosphere calculate calculation calculator circular comet constantly continual continually continuous continuously current currently curve cycle deadline decrease determine device dial diameter downward dozen electricity endless engine era estimate eventually exact expand extend feverishly former formula fortnight frequency frequent frequently generally giant graph hang height huge immediate immediately interval ladder lasting lately launch length lessen lift massive mathematician mathematics maximum meanwhile measure measurement minimum monitor monthly motor mountaintop naturally obviously occasional occasionally occur officially orbit outer outstanding overnight parachute pause percent previous probability proceed proportion quake quantity rapidly rarely reduce repeatedly rise satellite sequence shift shortly simultaneously snowstorm socially sometime sometimes sphere spiral suddenly sundial supportive switch temporary tick timely tiny tornado turbulence unfortunate universe upper upward vivid volcano wristwatch',
+    'account agent ahead allow anyway author award barber blood bother budget burn cereal cigarette competition complete continent cooler crazy detail develop differently disco downstairs downtown exchange fee female frighten frightened granddaughter harmful heat heavily hockey human invent invention jam magic manner melon mirror nervous patient perfect photography pile plural position produce product recent retire salt scale screen seed senior shoot shut single snack split sweetheart talent text third tone tour traveler trick university used web absolute abstract academic academy accent accidentally accurately adverb aloud alphabet analyze antonym anyhow atomic bilingual biography briefly bulletin categorize chronological civilization classical classify columnist comma compose composition concept concerned conclusion consequently consonant copyright curriculum define definition delete diagram dialog document documentary dynasty edition educate electronic empire encyclopedia examination fantasy festive fluent fluently handwriting headline helpless highlight historian historic historical idiom illegally infinitive informative inscribe inscription intermediate journal journalist lecture librarian literary literature logic memorize motto myth narrate narrative neutral notorious novelist outline painful participle philosopher philosophy phrase poet poetry prefix preposition professor pronoun properly proverb publisher pupil questionnaire recite reliable remarkable remembrance respectable retell revise revision rewrite ridiculous safely scholar scholarship secretly secure self-service spectacular spelling storyteller stressed suffix summarize tale theory translate uncover usage vowel written',
+  ],
+  3: [
+    'alarm anniversary anymore apparently astronaut blackboard brainstorm captain cause championship colorful convenient crisp criticize custom dislike energetic fantastic fear fighter golden grace importance injure intelligence liter make-up mention pacific penfriend playground pleasant policeman publish raw regular robbery roughly shape slide software someday speaker specific steal strike trust truth twice verb visitor wheelchair wine acquaintance ambulance anger antique artistic aspirin assume attachment authority auxiliary awkward backpacking barman beat belief bet blush boxing breeding capable celebrity cell chuckle collar competitor completely confirmation confusion considerable contrary correction damage declaration delightful department depressed destruction dioxide disable disgusting doc dude easygoing efficiency eliminate embarrass emphasize entire equality examiner excellence explosion favorable fifth firefighter flu folk forecast formal freely freshman furnish general genetics glance glorious guilty gym harness hearing illness imitate inhabitant insight insist install intense intention involuntarily jade jealous keyboard lighter magnificent maintain mankind meditation northwest notion nutrient objective ocean operation oppress orchestra out-of-date pain palm performer photocopy piety possibility praise preference prepared presence prisoner prize prosperity reasonable reclaim reduction refreshments regulation relatively reservation reserve respond reunification reunify ripe routine sandal server settle shocking simplify slightly snowboard souvenir sports stable stun substitute surely swimmer talented tasty tax tend threatening tracksuit tropical underage unusually useless vividly warrior wasteful widespread',
+    'abroad admit ankle assistant balloon bookcase calendar coast common concentrate condition consist deep degree disadvantage drill express fare feature fix however junior lawyer liberty low manager medal midnight missing mostly nature noisy offer pal pass perfume professional relaxed rock roof schoolchild skate smoothly soldier spaceship sunflower system tip tram weigh wooden wool worried absence advert advertise airline alike animation anxiety army beard boast boredom breast brief brightly bubble buddy burst cancel capacity career channel chaos characterize chemist civil combination conflict connect convince cough counseling crash critic curiosity decision declare defender deny depression deserve disability disagreement diver diving drag eager ecological economics effective elbow electron evident experiment finding flute foolish garment gesture goalkeeper golfer groom guitarist handball handkerchief hatred homeless honeymoon humanity impression impressive incident individual infection inject inspection interact interaction internal involved ironing irregular isle jazz jogging kindness lawful legally liberate lottery magician marine meaningful medium monk motherland movement nervousness northeast nuclear numerous offensive oppression owing particularly permanently persuasive phenomenon plain possess pregnant prejudice priest principle producer progress promotion property publicly racial react recognize referee reflection relaxing repay reputation retain risk saucer scan selfish service shameful sheer spectator sportsmanship suppose tablet tease totally traditionally unafraid unfriendly union unique unite vision visually wardrobe weird',
+    'annoy argue balcony beginner bookshelf campus cola comic credit cruise envelope fault favor fisherman footballer fully headphone headteacher issue junk kingdom learner leather likely lip local natural personality physical pollute principal provide queen quick quite remain road royal rugby rush sadly sausage shell shore soft splash stomachache sweater truly unimportant unusual useful accountant acknowledge adapt administration agreement alcoholic analysis apology applause appoint assign attract aware balance bedside breakthrough broadcast bullet carelessness category chariot chief circus clip comparison complicate compromise concentration congratulate contribution controversial council county cultural customs delighted demonstrate dependent despair desperate differ dishwasher distinction distinctly dot doze economic economy embarrassed engaged entirely equipment existence extensively facility fashionable film-maker first-floor flunk foot forehead freezer genetically geology giggle govern governor guarantee hearty indirectly inevitable innermost justice lab leadership liar liberation logo luxury merchant merely minimize minority mutual network nickname nod noisily nonsense noticeboard object obtain occupy onstage origin outlaw outward overwork pale passive politely precious preschool prescription preservation prison proposal reality reception recommend recovery religious rely remove resident respect restrict rid rubbish score setting significance skin sleeve slot stick strain stress stuck substantial sweatshirt sword talkative technological tense term tin tissue uncontrollable uninteresting unpredictable urge vegetarian vessel vet virtual ward washbowl workplace worth',
+    'ability addition adjust advertising anywhere bargain basket bay beauty blame chairman citizen cleaner clerk click climbing customer dessert electric exhibition fiction flight fortune frame frank given gradually happily impress intelligent international lemon lunchtime midday modern national overseas panic perform pleasing proper realize refrigerator seafood seaside separate shock suitcase summary toe upset winner admission adviser afterwards agenda agriculture aid allowance annoyed apparent appetite appreciation approval arrange arrangement artist ashamed assignment available babysitter behave biochemistry bishop bleed boom bounce broad brotherhood bump burning canned carton caution charge coal comment commonly complement compliment content curly currency debt dedicate defense directly distribute disturbance dramatic drunk ecology encouragement endanger engineering enthusiasm entry essential excess exit experienced expose extinction fondness format full-time gene glory grant grill guilt heaven hire honestly hopeful hostel humor immigration improper incorrect increasingly incredible innovator interviewee judgment laboratory lay link main management mass minor molecule motivation motive newborn nightlife northwestern nucleus organization passport pollutant port potential pound preparation president primarily primitive proclaim punish rank rare republic residential resolve retrospect robot saucepan scope seaweed selection series settler sheriff similarity skyscraper slight soothe sort specialist status stunning surgery systematic teamwork thankful tragedy unexpected unfairly unify unrelated unwell update upload vague violence violently visa visual weakness worthwhile',
+  ],
+  4: [
+    'actually aged angel automatic batch bend cent chance earthquake harmony influence instant instrument less level lost male marvelous mood planet powerful prefer range rent sample satisfy shout silently superlative sweat symphony tourist worldwide abundant access accessory accuracy accuse accustom active affect alcohol amazing anxiously associate attend biology bomb booking bracelet bunch campsite ceremony certainty charity chemistry commit competitive construction consume consumption crisis definitely demonstration deposit devastate disappoint disappointment disaster distinguish divorced dustbin duvet edge electrical emotion encounter enjoyable ensure entertain enthusiast equal equally establishment excitedly excitement eyesight feast filling finance fond fortunate friendliness funeral gap geographical geography graduation growth hairdresser hard-working haven heavenly hip hopefully horrify imaginary immigrate income innocent inquiry institute insurance intentionally intermission interrupt involve ivory landlord lifeguard limitation loud magical maintenance memorable mental mess messy miserable mislead motivate motorcycle necklace newly nutrition occasion orderly outweigh partial patrol permit phoenix policy politics possession prominent protective race radiation rage recording religion remark researcher resemble resort responsibility safeguard salesman satisfaction serious shame sigh similarly sophomore stall strategic studio subconscious submarine sufficient superior surgeon surround surrounding teammate teller terminal thirst tobacco tongue tragic transitional treatment trumpet twin typical unable unemployment uninterested unlikely unwanted up-to-date vehicle viewpoint volume waste whistle wildly yell yoga',
+    'artificial attack basically cassette couple display divide doubt effect fact fairly forbid forward function impact left-hand load lyric musical retired rhythm romance silly slice space stair statement suitable swallow textbook tune weight abnormal abundance acceptance actress ad aim amazed annoyance application arrest arrow assist assistance backpacker baggage bang basis bond brand-new caller careless cashpoint choir citizenship clinic comedian comfort command complicated conclude confirm confusing connection consumer contain countless critical dare daze deaf dealer debris deficiency demand derive development digital diligence disk diverse dump earache element emotional employment enable enjoyment enrich essence eternity exploration financial finger firmly foundation gain generate gifted gown graphic hairdryer handshake hanging healing highly hopeless horrible humorous idol impair intend introduction joint largely laughter limp loss loyalty mentally miracle mischief mission moral naked nap noticeable nutritious observation old-fashioned opening opposition organ overwhelm overwhelming packing paddle paid paralyze parking participant passion pleasantly pole politician presentation productive proof propose protection protest puppy qualified rail regain relation relationship renew requirement reward runaway satisfied season sensation session settlement severely shocked southwest spiritual sponsor sticker stylish supporter supposedly surprisingly swear symptom tasteless temper tempt tendency tension tent terrific thorough thriller total treat tremendous trigger undergo underpants unexpectedly untidy variety warmth worthy wrist',
+    'acceptable alive amusement bookshop century composer correctly cycling earring elsewhere entertainment furniture globe helpful illegal include land latter lie motorway nation precise pronounce pronunciation scientific scream secretary soap somewhere sound square tablespoon accessible acquire admiration adopt aerobics allergic ambitious amusing anti appeal aside backache battle behalf bent blog bore bound bow brainstorming cancer casual central characteristic charm compound conduct conservation consideration contribute counter dating dazzle delight democracy depressing deprive destructive diaper disastrous discourage discovery disease dull duty duty-free eco ecosystem embarrassment emotionally emperor encouraging enemy engage extent extinct extraordinary face-to-face failure fake fascinate fax fellow firework flash fuss gallon grab graceful grouping heater heel hurriedly ignore independent indirect industry initial injury instruction invest investigation irritate isolation jewel kitten latecomer lean likeness liver loudspeaker majority meditate mere misery modem moderate nationalist negotiate negotiation nevertheless next-door niece option oral organism paradise participate part-time password peculiar penniless pharmacy physics plug profession punishment qualify ration rational razor realistic rearrange reef reject relative remainder representative require retail safety schoolteacher scratch separation shave shiny slogan somehow sour sparkle specially spicy spirit stem stressful stubborn stupid sunbathe superstition swollen taste thumb thus tire tourism transformation trend uncertainty undo unheard uplifted vein virus volunteer warning whenever willingness wing',
+    'audio bill bored bug cheer committee education enter essay exam fancy gallery ham hike hit jelly lamp logical loudly luckily portrait pursue quietly release similar singing ski surprising tear toast unnecessary weekday ache achievement acknowledgment agricultural alternative altogether applaud approve architect arise aspect attraction awareness babysit backpack bald bandage bark blogger boot bravely bureau bust buyer cage calmness camel canteen capsule cod collapse comedy commercial complex confidence conscious conservative constitute constitution courgette cruel cure dangerously deed devastating discomfort distribution eagerness earnest election emerge emphasis entertainer enthusiastic expense firm forbidden formally frustrated frustration fuel fund furthermore genetic gentleman goddess gorgeous gossip graphics guidance hand-held honesty horn hunger identity improvement inconvenient indoors inhale initially inspire instance instructor intensive invasion jail juicy jumper leading league legal limited loyal marble marriage mayor membership middle-aged moreover mount nail nasty nephew newcomer northeastern objection overjoyed owe personally pin platform privacy prohibition promote prosperous prove psychological pub pullover puzzle queue refund refusal regard register registration relate remedy responsible rotten runway safari schoolmate scold security sickness smoker sneeze southeast specialize standard stuffed syndrome takeaway takeoff teaching teen thump thunderous toothpaste transfer trash tumble turning undress unfit vacancy vain various vary warranty weapon webcam well-dressed witness wizard working',
+  ],
+};
+const WZ = {}, WCH = {}; for (const c in WCH_SRC) WCH_SRC[c].forEach((s, i) => s.split(' ').forEach(x => { if (x) { WZ[x] = CH_ZONES[c][i]; WCH[x] = +c; } }));
+WORDS.forEach(w => { if (WZ[w[0]] && !W2[w[0]]) w[8] = WZ[w[0]]; });
+
+// ---- 01l_ch2_v15.js ----
+// ===== v15：第2章の「しかける」40組・「ききとる」40問（2級くらいまでの 語で 書き直した）=====
+// 義樹さんの 言葉「2級の勉強してもらいたいので、今の3000くらいの単語で分けて利用してね」。v13 で 足した 準1級くらい（B2）の 233語と bestow・その 40組・40問は 出さない（引退）。
+//   引退した 物は 一覧に 残す（前の 版の きろくに 入っていても 止まらないように。記録からは 消さず、出さないだけ）：W2＝引退した 語／IR＝引退した 組／問いの ret
+// しかける：行は 今までと 同じ [訳, 3語, まぎらわしい 3語, 章 1, 頭の語]。頭の語は 第2章の その場所の 語（01k_zone.js）なので、その場所で 出る。
+// ききとる：番号|英文|訳|正しい答え|外れ×3|入れた語。番号は 401 から（301〜340 は 引退した 問いの 番号なので 使い回さない）。第2章の 場所でだけ 出る（c3 の印）。
+// I3＝v15 の 組の印。組と 問いの おぼえなおしの 記録は、前の 版（v12〜v14）が 知らないので、3つ目の 鍵（REV3_KEY）に 書く。
+const IR = {}; Object.keys(I2).forEach(k => IR[k] = 1); LISTEN.forEach(q => { if (q.c2) q.ret = 1; });
+const IDIOM_N1 = IDIOMS.length - Object.keys(IR).length;          // 第1章の 組の 数
+const I3 = {};
+function WORD_ZONE2(w) { return WCH[w] === 2; }          // その語が 第2章の 語か（第3章・第4章から あずかっている 語は 使わない）
+(function () {
+  const add = [
+    // --- しおり野 ---
+    ['小包を届ける', ['deliver', 'the', 'parcel'], ['delete', 'an', 'pencil'], 1, 'deliver'],
+    ['はがきを送る', ['send', 'a', 'postcard'], ['sand', 'an', 'postman'], 1, 'postcard'],
+    ['おくり物を包む', ['wrap', 'the', 'gift'], ['trap', 'an', 'lift'], 1, 'wrap'],
+    ['地図を広げる', ['unfold', 'the', 'map'], ['unfair', 'an', 'cap'], 1, 'unfold'],
+    ['国境をこえる', ['cross', 'the', 'border'], ['crops', 'an', 'boarder'], 1, 'border'],
+    ['道しるべに従う', ['follow', 'the', 'signpost'], ['yellow', 'an', 'signature'], 1, 'signpost'],
+    ['目的地に着く', ['reach', 'the', 'destination'], ['teach', 'an', 'destruction'], 1, 'destination'],
+    ['友だちについて行く', ['accompany', 'my', 'friend'], ['accomplish', 'me', 'fried'], 1, 'accompany'],
+    ['大きな牛のむれ', ['a', 'large', 'herd'], ['an', 'charge', 'hard'], 1, 'herd'],
+    ['悲しい別れ', ['a', 'sad', 'farewell'], ['an', 'mad', 'careful'], 1, 'farewell'],
+    // --- 紙すきの谷 ---
+    ['水を吸いこむ', ['absorb', 'the', 'water'], ['adopt', 'an', 'waiter'], 1, 'absorb'],
+    ['液体をかきまぜる', ['stir', 'the', 'liquid'], ['star', 'an', 'limited'], 1, 'stir'],
+    ['色をまぜ合わせる', ['blend', 'the', 'colors'], ['blind', 'an', 'collars'], 1, 'blend'],
+    ['水をきれいにする', ['purify', 'the', 'water'], ['qualify', 'an', 'winter'], 1, 'purify'],
+    ['服をつくろう', ['mend', 'the', 'clothes'], ['send', 'an', 'cloths'], 1, 'mend'],
+    ['ロープをきつくしめる', ['tighten', 'the', 'rope'], ['frighten', 'an', 'road'], 1, 'tighten'],
+    ['紙を折る', ['fold', 'the', 'paper'], ['hold', 'an', 'pepper'], 1, 'fold'],
+    ['鉄のハンマー', ['an', 'iron', 'hammer'], ['a', 'ironing', 'summer'], 1, 'hammer'],
+    ['絹のシーツ', ['a', 'silk', 'sheet'], ['an', 'sick', 'sheep'], 1, 'silk'],
+    ['陶器を作る', ['make', 'some', 'pottery'], ['wake', 'same', 'poetry'], 1, 'pottery'],
+    // --- 星見の時計塔 ---
+    ['時間を計る', ['measure', 'the', 'time'], ['pleasure', 'an', 'tide'], 1, 'measure'],
+    ['高さを見積もる', ['estimate', 'the', 'height'], ['imitate', 'an', 'weight'], 1, 'estimate'],
+    ['きょりを計算する', ['calculate', 'the', 'distance'], ['celebrate', 'an', 'instance'], 1, 'calculate'],
+    ['毎年の祭り', ['an', 'annual', 'festival'], ['a', 'animal', 'holiday'], 1, 'annual'],
+    ['すい星を見る', ['watch', 'the', 'comet'], ['match', 'an', 'comment'], 1, 'comet'],
+    ['短い間かく', ['a', 'brief', 'interval'], ['an', 'thief', 'internal'], 1, 'interval'],
+    ['しめ切りを守る', ['meet', 'the', 'deadline'], ['meat', 'an', 'headline'], 1, 'deadline'],
+    ['はしごを登る', ['climb', 'the', 'ladder'], ['crime', 'an', 'letter'], 1, 'ladder'],
+    ['速さを落とす', ['reduce', 'the', 'speed'], ['produce', 'an', 'speech'], 1, 'reduce'],
+    ['太陽のまわりを回る', ['orbit', 'the', 'sun'], ['order', 'an', 'son'], 1, 'orbit'],
+    // --- かえらずの書庫 ---
+    ['物語を要約する', ['summarize', 'the', 'story'], ['specialize', 'an', 'store'], 1, 'summarize'],
+    ['詩を暗唱する', ['recite', 'a', 'poem'], ['receive', 'an', 'point'], 1, 'recite'],
+    ['手紙をほんやくする', ['translate', 'the', 'letter'], ['transport', 'an', 'ladder'], 1, 'translate'],
+    ['単語を定義する', ['define', 'the', 'word'], ['divine', 'an', 'world'], 1, 'define'],
+    ['本を分類する', ['classify', 'the', 'books'], ['satisfy', 'an', 'boots'], 1, 'classify'],
+    ['名前を暗記する', ['memorize', 'the', 'names'], ['minimize', 'an', 'games'], 1, 'memorize'],
+    ['有名な小説家', ['a', 'famous', 'novelist'], ['an', 'various', 'journalist'], 1, 'novelist'],
+    ['古いことわざ', ['an', 'old', 'proverb'], ['a', 'cold', 'problem'], 1, 'proverb'],
+    ['文を書き直す', ['rewrite', 'the', 'sentence'], ['return', 'an', 'silence'], 1, 'rewrite'],
+    ['静かな図書館員', ['a', 'quiet', 'librarian'], ['an', 'quite', 'library'], 1, 'librarian']
+  ];
+  add.forEach(x => { if (!WORD_ZONE2(x[4])) return; I3[x[1].join(' ')] = 1; IDIOMS.push(x); });
+})();
+const LISTEN3_SRC = `
+401|What does a postman deliver?|郵便配達の人は 何を 届ける？|Letters|Flowers|Bread|Tickets|postman
+402|What is a mailbox for?|郵便受けは 何の ため？|For letters|For milk|For shoes|For plants|mailbox
+403|What does a signpost show?|道しるべは 何を 教える？|The way|The time|The price|The weather|signpost
+404|When do you say farewell?|farewell と 言うのは いつ？|When you leave|When you eat|When you wake|When you sleep|farewell
+405|What is your destination?|destination とは？|The place you go|The food you eat|The name you use|The hat you wear|destination
+406|When is sunset?|sunset は いつ？|In the evening|In the morning|At noon|At midnight|sunset
+407|What is a herd?|herd とは 何？|A group of cows|A kind of grass|A small river|A long road|herd
+408|What does a ferry cross?|フェリーは 何を わたる？|Water|Mountains|Deserts|Clouds|ferry
+409|What grows on farmland?|農地で 育つのは？|Crops|Cars|Coins|Clocks|farmland
+410|What do you do when you depart?|depart するとは？|Leave a place|Enter a room|Take a seat|Close a door|depart
+411|What does a sponge absorb?|スポンジは 何を 吸う？|Water|Light|Sound|Wind|absorb
+412|What is pottery?|pottery とは 何？|Pots and dishes|Coats and hats|Songs and dances|Cars and buses|pottery
+413|What do you do with a needle?|針で 何を する？|Sew clothes|Cut bread|Paint walls|Write letters|needle
+414|What is silk used for?|絹は 何に 使う？|Making clothes|Making bread|Making roads|Making glass|silk
+415|What comes out of a fountain?|ふん水から 出るのは？|Water|Smoke|Sand|Fire|fountain
+416|What do you hit with a hammer?|ハンマーで たたくのは？|Nails|Eggs|Balloons|Pillows|hammer
+417|Which is a liquid?|液体は どれ？|Milk|Stone|Wood|Ice|liquid
+418|What do you do when you mend a shirt?|シャツを mend するとは？|Repair it|Wash it|Sell it|Wear it|mend
+419|What do you do when you stir soup?|スープを stir するとは？|Mix it|Drink it|Freeze it|Spill it|stir
+420|What is a workshop for?|workshop は 何を する所？|Making things|Selling food|Watching films|Playing sports|workshop
+421|What does an astronomer study?|天文学者は 何を 調べる？|Stars|Plants|Words|Coins|astronomer
+422|How often is an annual event held?|annual な 行事は どのくらい？|Once a year|Once a week|Once a day|Once a month|annual
+423|How many is a dozen?|1ダースは いくつ？|Twelve|Ten|Twenty|Six|dozen
+424|What do you use a ladder for?|はしごは 何に 使う？|Climbing up|Digging down|Cutting wood|Carrying water|ladder
+425|What does a sundial tell you?|日時計で 分かるのは？|The time|The date|The weather|The distance|sundial
+426|What is a deadline?|deadline とは 何？|A time limit|A long line|A dead tree|A short break|deadline
+427|What does a calculator do?|計算機は 何を する？|Does math|Plays music|Takes photos|Sends mail|calculator
+428|What does a weather satellite watch?|気象衛星は 何を 見ている？|Clouds|Fish|Roads|Books|satellite
+429|What do you measure with a ruler?|じょうぎで 測るのは？|Length|Weight|Heat|Sound|measure
+430|How long is a fortnight?|fortnight は どのくらい？|Two weeks|Two days|Two months|Two years|fortnight
+431|Where does a librarian work?|図書館員は どこで 働く？|In a library|In a bakery|In a pharmacy|In a studio|librarian
+432|What does a novelist write?|小説家は 何を 書く？|Novels|Tickets|Letters|Maps|novelist
+433|What does a poet write?|詩人は 何を 書く？|Poems|News|Bills|Signs|poet
+434|What is a proverb?|ことわざとは 何？|A wise saying|A long novel|A new word|A funny song|proverb
+435|What do you do when you memorize a poem?|詩を memorize するとは？|Remember it all|Read it aloud|Write it down|Throw it away|memorize
+436|What does a historian study?|歴史家は 何を 調べる？|The past|The future|The ocean|The sky|historian
+437|What is an encyclopedia full of?|百科事典に つまっているのは？|Information|Vegetables|Furniture|Medicine|encyclopedia
+438|What do you do when you summarize a story?|物語を summarize するとは？|Make it shorter|Make it longer|Make it louder|Make it darker|summarize
+439|What is a biography about?|伝記は 何について 書く？|A person's life|A cooking style|A football game|A train trip|biography
+440|What is the spelling of a word?|単語の spelling とは？|Its letters|Its meaning|Its sound|Its history|spelling
+`;
+LISTEN3_SRC.trim().split('\n').forEach(l => { const r = l.split('|'); if (r.length !== 8 || !WORD_ZONE2(r[7]) || LIS_BY[r[0]]) return; const q = { id: r[0], en: r[1], ja: r[2], ans: r.slice(3, 7), word: r[7], c3: 1 }; LISTEN.push(q); LIS_BY[q.id] = q; });
+const IDIOM_N3 = Object.keys(I3).length, LISTEN_N3 = LISTEN.filter(x => x.c3).length;
+
 // ---- 01z_words_end.js ----
 const WORD_BY = {}; WORDS.forEach(w => WORD_BY[w[0]] = w);
 const TIER_IX = { A: 2, B: 3, C: 4, D: 5 };
-const BOSS_WORDS = { remember: 1 };          // ボスの「さいごの ことば」。ふつうの戦いには出さない
+const BOSS_WORDS = { remember: 1 }, BOSS_KEEP = { convey: 1 };          /* v15：BOSS_KEEP＝さいごの ことばに なった 語のうち、前の 版で ふつうに 出ていた 語。出さないが、おぼえなおしの 記録は 消さない */          // ボスの「さいごの ことば」。ふつうの戦いには出さない
 
 // ---- 02_art.js ----
 // ===== 絵：ぜんぶコードで描く自前のドット絵 =====
@@ -5424,13 +5565,16 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { for
 // 出し直し：まちがえる → 90分後 → ぴったりなら 1日後 → 3日後 → 7日後 → ぴったりで 卒業。途中で まちがえたら 90分後に もどる。
 //   時刻は 本物の時計（Date.now）。ゲームを 閉じている間も 進む。物語の記録とは 別の鍵に、まちがえた時・当たった時に すぐ 書く。
 //   鍵の名前：ふつうの語＝その単語／3語の組＝'i:' ＋ 3語
-const REV_KEY = 'kotonoha_chronicle_rev', REV2_KEY = 'kotonoha_chronicle_rev2';          /* v13：REV2_KEY＝第2章の 語・組・問いの 記録（前の 版 v12 は 知らない鍵を 表から 落とすので、分けて 書く。REV_KEY の 形と 中身は v12 のまま） */
+const REV_KEY = 'kotonoha_chronicle_rev', REV2_KEY = 'kotonoha_chronicle_rev2', REV3_KEY = 'kotonoha_chronicle_rev3';          /* v15：REV3_KEY＝v15 で 書き直した 第2章の 組と 問いの 記録（v12〜v14 は 知らない鍵を 落とすので 分ける） */          /* v13：REV2_KEY＝第2章の 語・組・問いの 記録（前の 版 v12 は 知らない鍵を 表から 落とすので、分けて 書く。REV_KEY の 形と 中身は v12 のまま） */
 const REV = { step: [90 * 60000, 86400000, 3 * 86400000, 7 * 86400000], rate: 0.3, near: 8, nearI: 4 };          // step＝段ごとの 待つ時間・rate＝時刻の来た語を 出す割合・near＝直前の この数の問いには 同じ語を 出さない
 const Rev = {
   isX(k) { return typeof k === 'string' && (k.startsWith('l:') ? !!(LIS_BY[k.slice(2)] || {}).c2 : k.startsWith('i:') ? !!I2[k.slice(2)] : !!W2[k]); },
+  is3(k) { return typeof k === 'string' && (k.startsWith('l:') ? !!(LIS_BY[k.slice(2)] || {}).c3 : k.startsWith('i:') ? !!I3[k.slice(2)] : false); },
+  // v15：出さない 物（引退した 語・組・問いと、さいごの ことば）。記録には 残す
+  out(k) { return typeof k === 'string' && (k.startsWith('l:') ? !!(LIS_BY[k.slice(2)] || {}).ret : k.startsWith('i:') ? !!IR[k.slice(2)] : !!W2[k] || !!BOSS_WORDS[k]); },
   off: 0, d: {}, grad: {}, from: {},                     // off＝確かめ用の 時計のずれ（ms）・d＝{語:{s:段, due:次に出す時刻}}・grad＝卒業した語
   now() { return Date.now() + this.off; },
-  valid(k) { return typeof k === 'string' && (k.startsWith('l:') ? !!LIS_BY[k.slice(2)] : k.startsWith('i:') ? IDIOMS.some(x => x[1].join(' ') === k.slice(2)) : !!WORD_BY[k] && !BOSS_WORDS[k]); },
+  valid(k) { return typeof k === 'string' && (k.startsWith('l:') ? !!LIS_BY[k.slice(2)] : k.startsWith('i:') ? IDIOMS.some(x => x[1].join(' ') === k.slice(2)) : !!WORD_BY[k] && (!BOSS_WORDS[k] || !!BOSS_KEEP[k])); },
   // 壊れた値・時計が もどされた時でも 止まらない形に ととのえる
   clean(src, gr) {
     const now = this.now(), d = {}, g = {};
@@ -5443,12 +5587,12 @@ const Rev = {
     if (gr && typeof gr === 'object' && !Array.isArray(gr)) for (const k in gr) if (this.valid(k) && !d[k]) g[k] = 1;
     this.d = d; this.grad = g;
   },
-  load() { let j = null, x = null; try { j = JSON.parse(localStorage.getItem(REV_KEY)); } catch (e) { } try { x = JSON.parse(localStorage.getItem(REV2_KEY)); } catch (e) { }
-    const ob = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {}, pickX = o => { const r = {}; o = ob(o); for (const k in o) if (this.isX(k)) r[k] = o[k]; return r; };
-    this.clean(Object.assign({}, ob(j && j.d), pickX(x && x.d)), Object.assign({}, ob(j && j.grad), pickX(x && x.grad))); this.from = j && j.from && typeof j.from === 'object' ? { old: j.from.old ? 1 : 0 } : {}; },
-  store() { const sp = o => { const a = {}, b = {}; for (const k in o) (this.isX(k) ? b : a)[k] = o[k]; return [a, b]; }, d = sp(this.d), g = sp(this.grad);
-    try { localStorage.setItem(REV_KEY, JSON.stringify({ v: 1, d: d[0], grad: g[0], from: this.from })); if (Object.keys(d[1]).length || Object.keys(g[1]).length || localStorage.getItem(REV2_KEY) !== null) localStorage.setItem(REV2_KEY, JSON.stringify({ v: 1, d: d[1], grad: g[1] })); return true; } catch (e) { return false; } },
-  reset() { this.d = {}; this.grad = {}; this.from = {}; try { localStorage.removeItem(REV_KEY); localStorage.removeItem(REV2_KEY); } catch (e) { } },
+  load() { let j = null, x = null; try { j = JSON.parse(localStorage.getItem(REV_KEY)); } catch (e) { } try { x = JSON.parse(localStorage.getItem(REV2_KEY)); } catch (e) { } let y = null; try { y = JSON.parse(localStorage.getItem(REV3_KEY)); } catch (e) { }
+    const ob = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {}, pickX = o => { const r = {}; o = ob(o); for (const k in o) if (this.isX(k)) r[k] = o[k]; return r; }, pick3 = o => { const r = {}; o = ob(o); for (const k in o) if (this.is3(k)) r[k] = o[k]; return r; };
+    this.clean(Object.assign({}, ob(j && j.d), pickX(x && x.d), pick3(y && y.d)), Object.assign({}, ob(j && j.grad), pickX(x && x.grad), pick3(y && y.grad))); this.from = j && j.from && typeof j.from === 'object' ? { old: j.from.old ? 1 : 0 } : {}; },
+  store() { const sp = o => { const a = {}, b = {}, c = {}; for (const k in o) (this.is3(k) ? c : this.isX(k) ? b : a)[k] = o[k]; return [a, b, c]; }, d = sp(this.d), g = sp(this.grad);
+    try { localStorage.setItem(REV_KEY, JSON.stringify({ v: 1, d: d[0], grad: g[0], from: this.from })); if (Object.keys(d[1]).length || Object.keys(g[1]).length || localStorage.getItem(REV2_KEY) !== null) localStorage.setItem(REV2_KEY, JSON.stringify({ v: 1, d: d[1], grad: g[1] })); if (Object.keys(d[2]).length || Object.keys(g[2]).length || localStorage.getItem(REV3_KEY) !== null) localStorage.setItem(REV3_KEY, JSON.stringify({ v: 1, d: d[2], grad: g[2] })); return true; } catch (e) { return false; } },
+  reset() { this.d = {}; this.grad = {}; this.from = {}; try { localStorage.removeItem(REV_KEY); localStorage.removeItem(REV2_KEY); localStorage.removeItem(REV3_KEY); } catch (e) { } },
   // 前の版の「もう一度 出す語」（retry）を 引きつぐ：時刻が 来ている あつかいで 入れる
   take(list, tag) { if (tag && this.from[tag]) return 0; let n = 0; if (Array.isArray(list)) list.forEach(w => { if (this.valid(w) && !this.d[w]) { this.d[w] = { s: 0, due: 0 }; delete this.grad[w]; n++; } }); if (tag) this.from[tag] = 1; if (n || tag) this.store(); return n; },
   isDue(r, now) { if (r.due - now > REV.step[r.s]) r.due = now + REV.step[r.s]; return r.due <= now; },          // 時計が もどされて 遠すぎる先に なっていたら、その段の 間隔までに 切りつめる
@@ -5456,7 +5600,7 @@ const Rev = {
   state(k) { const r = this.d[k]; return r ? (this.isDue(r, this.now()) ? 'due' : 'wait') : this.grad[k] ? 'grad' : ''; },
   // 時刻の 来た語（古い順）。idiom＝true：3語の組だけ／false：単語だけ／'l'：ききとるの 問いだけ（v10。鍵は 'l:番号'）
   kindOf(k) { return k.startsWith('i:') ? 'i' : k.startsWith('l:') ? 'l' : 'w'; },
-  dueList(idiom, now) { now = now == null ? this.now() : now; const kd = idiom === 'l' ? 'l' : idiom ? 'i' : 'w'; return Object.keys(this.d).filter(k => this.kindOf(k) === kd && this.isDue(this.d[k], now)).sort((a, b) => this.d[a].due - this.d[b].due); },
+  dueList(idiom, now) { now = now == null ? this.now() : now; const kd = idiom === 'l' ? 'l' : idiom ? 'i' : 'w'; return Object.keys(this.d).filter(k => this.kindOf(k) === kd && !this.out(k) && this.isDue(this.d[k], now)).sort((a, b) => this.d[a].due - this.d[b].due); },
   miss(k) { if (!this.valid(k)) return; this.d[k] = { s: 0, due: this.now() + REV.step[0] }; delete this.grad[k]; this.store(); },
   // ぴったり 当たった：時刻が 来ていた時だけ 段を進める（時刻より前に たまたま 当たっても 進めない）
   hit(k) { const r = this.d[k]; if (!r) return; const now = this.now(); if (!this.isDue(r, now)) return; const s = r.s + 1; if (s >= REV.step.length) { delete this.d[k]; this.grad[k] = 1; } else { r.s = s; r.due = now + REV.step[s]; } this.store(); }
@@ -5501,16 +5645,16 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) Say.s
 const LIS_KEY = 'kotonoha_chronicle_lis';
 const Lis = {
   left: null, recent: [],
-  load() { let j = null; try { j = JSON.parse(localStorage.getItem(LIS_KEY)); } catch (e) { } this.left = j && Array.isArray(j.left) ? j.left.filter((x, i, a) => typeof x === 'string' && LIS_BY[x] && a.indexOf(x) === i) : []; if (j && !j.c2 && this.left.length) this.left = shuffle(this.left.concat(LISTEN.filter(x => x.c2 && !this.left.includes(x.id)).map(x => x.id))); },          /* v13：印 c2 が 無い 残り＝前の 版（v12）が 書いた物。v12 は 第2章の 問いを 落とすので、足し直す */
-  store() { try { localStorage.setItem(LIS_KEY, JSON.stringify({ v: 1, left: this.left, c2: 1 })); } catch (e) { } },
+  load() { let j = null; try { j = JSON.parse(localStorage.getItem(LIS_KEY)); } catch (e) { } this.left = j && Array.isArray(j.left) ? j.left.filter((x, i, a) => typeof x === 'string' && LIS_BY[x] && a.indexOf(x) === i) : []; this.left = this.left.filter(id => !LIS_BY[id].ret); if (j && !j.c3 && this.left.length) this.left = shuffle(this.left.concat(LISTEN.filter(x => x.c3 && !this.left.includes(x.id)).map(x => x.id))); },          /* v15：引退した 問いは 残りから 外す。印 c3 が 無い 残り＝前の 版（v12〜v14）が 書いた物なので、v15 の 問いを 足し直す */          /* v13：印 c2 が 無い 残り＝前の 版（v12）が 書いた物。v12 は 第2章の 問いを 落とすので、足し直す */
+  store() { try { localStorage.setItem(LIS_KEY, JSON.stringify({ v: 1, left: this.left, c2: 1, c3: 1 })); } catch (e) { } },
   reset() { this.left = []; this.recent = []; try { localStorage.removeItem(LIS_KEY); } catch (e) { } },
   seen(id) { const j = this.recent.indexOf(id); if (j >= 0) this.recent.splice(j, 1); this.recent.push(id); if (this.recent.length > REV.nearI) this.recent.shift(); },
   // 次の 問い。時刻の 来た 問い（外してから 90分・1日・3日・7日）が あれば 約3割で そこから。ほかは ひと回りの 残りから
   next() {
-    if (!this.left) this.load(); const now = Rev.now(), in2 = !!(Battle.B && C2_ZK[Battle.B.zk]), can = id => in2 || !LIS_BY[id].c2;          /* v13：第2章の 問いは 第2章の 場所でだけ */
+    if (!this.left) this.load(); const now = Rev.now(), in2 = !!(Battle.B && C2_ZK[Battle.B.zk]), can = id => !LIS_BY[id].ret && (in2 || !LIS_BY[id].c3);          /* v13：第2章の 問いは 第2章の 場所でだけ */
     const due = Rev.dueList('l', now).map(k => k.slice(2)).filter(id => can(id) && !this.recent.includes(id));
     if (due.length && rnd() < REV.rate) { this.seen(due[0]); return LIS_BY[due[0]]; }
-    if (!this.left.some(can)) { const last = this.recent[this.recent.length - 1]; this.left = this.left.concat(shuffle(LISTEN.map(x => x.id).filter(id => !this.left.includes(id)))); if (this.left.length > 1 && this.left[0] === last) this.left.push(this.left.shift()); }
+    if (!this.left.some(can)) { const last = this.recent[this.recent.length - 1]; this.left = this.left.concat(shuffle(LISTEN.filter(x => !x.ret).map(x => x.id).filter(id => !this.left.includes(id)))); if (this.left.length > 1 && this.left[0] === last) this.left.push(this.left.shift()); }
     let i = this.left.findIndex(id => can(id) && !Rev.waiting('l:' + id, now) && !this.recent.includes(id)); if (i < 0) i = this.left.findIndex(id => can(id) && !this.recent.includes(id)); if (i < 0) i = Math.max(0, this.left.findIndex(can));          // 外した ばかりの 問い（待っている 問い）は 後回し
     const id = this.left.splice(i, 1)[0]; this.store(); this.seen(id); return LIS_BY[id];
   }
@@ -5885,7 +6029,7 @@ Object.assign(GROUPS, {
 Object.assign(ERANK, { kami: 2, pen: 3, zou: 4 });
 const INN2_PRICE = 12, INN2_BED = [12, 6];
 // 語の 場所の 印：第1章＝p 草原・c 洞・m 峰・f 森／第2章＝n しおり野・t 谷・k 時計塔・l 図書館。第2章の 戦いでは、その 場所の 語に くわえて 第1章の 場所つきの 語も 出る
-const C1_ZK = { p: 1, c: 1, m: 1, f: 1 }, C2_ZK = { n: 1, t: 1, k: 1, l: 1 }, C2_RATE = 0.4;          /* C2_RATE＝第2章の 場所で、その場所の 語（約55語）を 先に 引く 割合 */
+const C1_ZK = { p: 1, c: 1, m: 1, f: 1 }, C2_ZK = { n: 1, t: 1, k: 1, l: 1 }, C2_RATE = 0.4, ZONE_RATE = 0.75, ZONE_FLAT = 0.5;          /* v15：ZONE_RATE＝その場所の 語を 引く 割合（残りは 今までに 出会った ほかの 場所の 語の 復習）。新しい語に 出会う 数を 保ちつつ、前の 場所の 語を 4回に 1回 見直すため */          /* C2_RATE＝第2章の 場所で、その場所の 語（約55語）を 先に 引く 割合 */
 function zkOk(w, zk) { return !w[7] || w[7] === zk || (!!C2_ZK[zk] && !!C1_ZK[w[7]]); }
 
 // 第1章の 森から 第2章へ（大樹の 先の 道）
@@ -6052,7 +6196,7 @@ Object.assign(ENEMIES, {
   tana: { ch: 2, pic: ['hon', 25, .8], strong: true, name: '名なしの 本だな', real: '百科事典', hp: 210, atk: 35, weak: 'm', gold: 12 },
   maki: { ch: 2, pic: ['ohon', 40, .8], strong: true, name: '名なしの 巻物', real: '町の 目録', hp: 900, atk: 29, boss: true, gold: 60 },
   kane: { ch: 2, pic: ['kazami', 140, .8], strong: true, name: '名なしの 鐘', real: '時の 鐘', hp: 860, atk: 29, all: 0.3, boss: true, gold: 60 },
-  shisho: { ch: 2, pic: ['ohon', 220, .9], strong: true, name: '名なしの 司書', real: '司書長 ツヅリ', hp: 1200, atk: 29, boss: true, last: 'bestow', gold: 100 }
+  shisho: { ch: 2, pic: ['ohon', 220, .9], strong: true, name: '名なしの 司書', real: '司書長 ツヅリ', hp: 1200, atk: 29, boss: true, last: 'convey', gold: 100 }
 });
 Object.assign(GROUPS, {
   tani: [['suisha'], ['nori'], ['suisha', 'suisha'], ['suisha', 'nori'], ['suisha', 'kami'], ['nori', 'suisha', 'suisha']],
@@ -6060,7 +6204,7 @@ Object.assign(GROUPS, {
   shoko: [['shiori'], ['tana'], ['shiori', 'shiori'], ['tana', 'shiori'], ['tana', 'tana'], ['shiori', 'shiori', 'tana']]
 });
 Object.assign(ERANK, { suisha: 2, haguruma: 2, shiori: 3, nori: 3, furiko: 3, tana: 3, maki: 4, kane: 4, shisho: 4 });
-BOSS_WORDS.bestow = 1;
+BOSS_WORDS.bestow = 1; BOSS_WORDS.convey = 1;          /* v15：司書の さいごの ことばは convey（伝える）。2級くらいの 語 */
 
 function buildMaps2b() {
   const C2 = (m, skin) => { m.ch2 = true; if (skin) m.skin = skin; return m; };
@@ -6167,7 +6311,7 @@ function buildMaps2b() {
           if (!G.flags.c2kane) return [['ノア', '書庫への 階段は、いちばん おく、\n本だなの 間です。'], ['ノア', 'でも「時の 鐘」が 鳴らないと、\n階段の とびらは 開きません。\n鐘は 北の「星見の時計塔」です。']];
           return [['ノア', '鐘が 鳴って、階段の とびらが\n開きました。いちばん おく、\n本だなの 間です。'], ['ノア', '司書長を… ツヅリさんを、\nどうか おねがいします。']];
         } },
-      { x: ox + 9, y: oy + 7, look: 'shisho', cond: () => !!G.flags.ch2, talk() { return [['ツヅリ', 'ことばは、しまいこむ 物では なかった。\n読まれて、使われて、のこる 物ですな。'], ['ツヅリ', '運ばれて いった ことばは、\n海の むこう。港の 船は、\nまだ 色を なくした ままです。']]; } }
+      { x: ox + 9, y: oy + 7, look: 'shisho', cond: () => !!G.flags.ch2, talk() { return [['ツヅリ', 'ことばは、しまいこむ 物では なかった。\n読まれて、伝えられて、のこる 物ですな。'], ['ツヅリ', '運ばれて いった ことばは、\n海の むこう。港の 船は、\nまだ 色を なくした ままです。']]; } }
     ];
     m.signs[(ox + 3) + ',' + (oy + 3)] = [['', 'どの 本も、表紙から 字が ぬけている。']];
     m.signs[(ox + 9) + ',' + (oy + 5)] = () => G.flags.ch2 ? [['', '『海の むこうの 塔』という 本。\n貸出の 札が はさまっている。']] : [['', '白い 本が ならんでいる。']];
@@ -6545,7 +6689,9 @@ const Battle = {
   rollTime() { const B = this.B; if (B.o.tutorial) return B.limit; let t = Math.round(B.limit * (BT.timeMin + (BT.timeMax - BT.timeMin) * rnd())); if (BT.angryTime < 1 && this.anyAngry()) t = Math.max(B.limit, Math.round(t * BT.angryTime)); return t; },          // v12 案C：おこった まものが いる間は 1割 短い（設定の 秒より 短くは ならない）
   anyAngry() { return this.B.es.some(e => e.angry && e.hp > 0 && !e.done); },
   // その戦いで 出る単語：どこでも出る語 ＋ その場所の語
-  pool() { const B = this.B, lv = B.lv; return WORDS.filter(w => w[6] <= lv && !BOSS_WORDS[w[0]] && zkOk(w, B.zk)); },
+  pool() { const B = this.B, lv = B.lv; return WORDS.filter(w => w[6] <= lv && !BOSS_WORDS[w[0]] && !W2[w[0]] && zkOk(w, B.zk)); },          /* v15：始めの 教えの 戦いだけが 使う（前からの 印で 引く＝v14 と 同じ） */
+  // v15：その場所の 語（w[8]）を ZONE_RATE の 割合で。残りは ほかの 場所の、もう 出会った語（復習）。出会った語が まだ 無ければ その場所の 語だけ
+  zpool() { const B = this.B, ok = w => w[8] && !BOSS_WORDS[w[0]], zone = WORDS.filter(w => ok(w) && w[8] === B.zk); if (!zone.length) return WORDS.filter(ok); const rev = WORDS.filter(w => ok(w) && w[8] !== B.zk && G.book[w[0]]); return rev.length && rnd() >= ZONE_RATE ? rev : zone; },
   // v05：強い敵が いる戦いか（練習の戦いは 入れない）
   strong() { const B = this.B; return !B.o.tutorial && B.es.some(e => e.d.strong || e.elite); },
   // v06：戦いの段（1〜4）と、むずかしさの重みで 1つ 選ぶ引き方
@@ -6554,10 +6700,10 @@ const Battle = {
   pickWord() {
     const B = this.B, now = Rev.now(), near = RECENT.w.slice(-REV.near);
     // 時刻の 来た語（まちがえてから 90分・1日・3日・7日）が あれば、約3割で そこから（古い順）。場所は 問わない
-    const due = Rev.dueList(false, now).filter(x => !B.used[x] && !near.includes(x) && (!Rev.isX(x) || C2_ZK[B.zk]));
+    const due = Rev.dueList(false, now).filter(x => !B.used[x] && !near.includes(x));
     if (due.length && rnd() < REV.rate) { const x = due[0]; B.used[x] = 1; RECENT.add('w', x); return WORD_BY[x]; }
     // ふつうの引き：さいきん 出た語と、まだ 時刻の 来ていない語（待っている語）は 後回し。足りなければ 少しずつ ゆるめる（止まらない）
-    const all = this.pool(), free = w => !B.used[w[0]], rest = w => !Rev.waiting(w[0], now);
+    const all = B.o.tutorial ? this.pool() : this.zpool(), free = w => !B.used[w[0]], rest = w => !Rev.waiting(w[0], now);
     // v08：先に 語の組（中学くらい／準2級くらい／2級くらい）を 敵の強さの段の 割合で 引き、その組の中で 語を 引く（WMIX）
     //   その組の まだ 出会っていない語を fresh の割合で。残りは 出会った語から（まだ 3回 当てていない語・外した事の ある語を 多めに）
     let pool = all.filter(w => free(w) && rest(w) && !RECENT.w.includes(w[0]));
@@ -6565,10 +6711,10 @@ const Battle = {
     if (!pool.length) pool = all.filter(w => free(w) && !RECENT.w.includes(w[0]));
     if (!pool.length) pool = all.filter(free);
     if (!pool.length) { B.used = {}; pool = all; }
-    const mix = B.o.tutorial ? WMIX[0] : WMIX[this.rank()], gr = rnd(), g = gr < mix.m ? 'm' : gr < mix.m + mix.j ? 'j' : 'k';
-    let sub = pool.filter(w => wgroup(w[0]) === g); if (!sub.length) sub = pool;
-    if (C2_ZK[B.zk] && rnd() < C2_RATE) { const zs = pool.filter(w => w[7] === B.zk); if (zs.length) sub = zs; }          /* v13：第2章の 場所の 語を 先に */
-    const dueS = new Set(Rev.dueList(false, now)), fr = sub.filter(w => !G.book[w[0]]), kn = sub.filter(w => G.book[w[0]] && !dueS.has(w[0]));          // 時刻の来た語は 上の 約3割の 決まりに まかせる
+    const flat = !B.o.tutorial && rnd() < ZONE_FLAT;          /* v15：半分は 語の組を 問わずに その場所の 語から まんべんなく（強い まものの 所でも、その場所の 準2級くらいの 語に 出会えるように）。残り 半分は 今までどおり 敵の 強さの 段の 割合 */
+    const mix = B.o.tutorial ? WMIX[0] : WMIX[this.rank()], gr = rnd(), g = flat ? '' : gr < mix.m ? 'm' : gr < mix.m + mix.j ? 'j' : 'k';
+    let sub = flat ? pool : pool.filter(w => wgroup(w[0]) === g); if (!sub.length) sub = pool;
+    const dueS = new Set(Rev.dueList(false, now)), fr = sub.filter(w => !G.book[w[0]]), kn = sub.filter(w => G.book[w[0]] && !dueS.has(w[0])); if (!fr.length && !B.o.tutorial) pool.forEach(w => { if (!G.book[w[0]]) fr.push(w); });          /* v15：えらんだ 組に 新しい語が もう 無ければ、その場所の ほかの 組の 新しい語を */          // 時刻の来た語は 上の 約3割の 決まりに まかせる
     const one = l => l[Math.min(l.length - 1, (rnd() * l.length) | 0)], lvPick = l => g === 'm' ? this.wpick(l, w => WLV[w[0]]) : one(l);          // 中学くらいの語は、前からの むずかしさの重みで
     let w;
     if (fr.length && (!kn.length || rnd() < 1 - (1 - mix.fresh) * Math.min(1, kn.length / WKNOWN_FULL))) w = lvPick(fr);
@@ -6577,10 +6723,10 @@ const Battle = {
     B.used[w[0]] = 1; RECENT.add('w', w[0]); return w;
   },
   // しかける：敵の頭の上に出す単語は、3語の組が ある物だけ（むりに つながない）
-  pickIdiom() { const B = this.B, lv = B.lv, ok = x => { const w = WORD_BY[x[4]]; return x[3] <= lv && w && w[6] <= lv && !BOSS_WORDS[x[4]] && zkOk(w, B.zk); }; const now = Rev.now(), keyOf = x => 'i:' + x[1].join(' '), near = RECENT.i.slice(-REV.nearI), rest = x => !Rev.waiting(keyOf(x), now);
-    const due = Rev.dueList(true, now).filter(k => !Rev.isX(k) || C2_ZK[B.zk]).map(k => IDIOMS.find(x => keyOf(x) === k)).filter(x => x && WORD_BY[x[4]] && !B.used[x[4]] && !near.includes(x[4])); let it;
+  pickIdiom() { const B = this.B, lv = B.lv, ok = x => { const w = WORD_BY[x[4]]; return x[3] <= lv && w && w[6] <= lv && !BOSS_WORDS[x[4]] && !IR[x[1].join(' ')] && (B.o.tutorial ? zkOk(w, B.zk) && !I3[x[1].join(' ')] : !!w[8]); }; const now = Rev.now(), keyOf = x => 'i:' + x[1].join(' '), near = RECENT.i.slice(-REV.nearI), rest = x => !Rev.waiting(keyOf(x), now);
+    const due = Rev.dueList(true, now).filter(k => !Rev.is3(k) || C2_ZK[B.zk]).map(k => IDIOMS.find(x => keyOf(x) === k)).filter(x => x && WORD_BY[x[4]] && !B.used[x[4]] && !near.includes(x[4])); let it;
     if (due.length && rnd() < REV.rate) it = due[0];
-    else { const all0 = IDIOMS.filter(ok), zs = C2_ZK[B.zk] && rnd() < C2_RATE ? all0.filter(x => WORD_BY[x[4]][7] === B.zk) : [], all = zs.length ? zs : all0; let pool = all.filter(x => !B.used[x[4]] && rest(x) && !(G.idi && G.idi[x[1].join(' ')]) && !near.includes(x[4])); if (pool.length && !(rnd() < WRANK[this.rank()].fresh)) pool = [];          /* v05：強い敵では まだ 出ていない組を 先に */
+    else { const all0 = IDIOMS.filter(ok), tu = B.o.tutorial, zi = tu ? [] : all0.filter(x => WORD_BY[x[4]][8] === B.zk), ri = tu ? [] : all0.filter(x => WORD_BY[x[4]][8] !== B.zk && G.idi && G.idi[x[1].join(' ')]), all = tu || !zi.length ? all0 : ri.length && rnd() >= (C2_ZK[B.zk] ? C2_RATE : ZONE_RATE) ? ri : zi;          /* v15：頭の語の 場所の 組を 先に（第2章は 1つの 場所に 10組なので 4割）。残りは 出会った 組の 復習 */ let pool = all.filter(x => !B.used[x[4]] && rest(x) && !(G.idi && G.idi[x[1].join(' ')]) && !near.includes(x[4])); if (pool.length && !(rnd() < WRANK[this.rank()].fresh)) pool = [];          /* v05：強い敵では まだ 出ていない組を 先に */
       if (!pool.length) pool = all.filter(x => !B.used[x[4]] && rest(x) && !RECENT.i.includes(x[4])); if (!pool.length) pool = all.filter(x => !B.used[x[4]] && rest(x) && !near.includes(x[4])); if (!pool.length) pool = all.filter(x => !B.used[x[4]] && !RECENT.i.includes(x[4])); if (!pool.length) pool = all.filter(x => !B.used[x[4]]); if (!pool.length) pool = all; it = this.wpick(pool, x => WLV[x[4]]); }          /* v06：3語の組は 頭の語の 段で */
     B.used[it[4]] = 1; RECENT.add('i', it[4]); RECENT.add('w', it[4]); return it; },
   idiomStep() { const q = this.B.q, i = q.step, pr = shuffle([{ text: q.it[1][i], ok: true }, { text: q.it[2][i], ok: false }]); q.slots = { left: pr[0], right: pr[1] }; },
@@ -7352,7 +7498,7 @@ const Menu = {
   count() { const ws = this.words(), i = ws.filter(w => w[1] === 'i').length; return { w: ws.length - i, i }; },
   // v08：語が 3,288語に なったので、一覧は 開いた時に 作って 持つ（0.5秒ごとに 作り直す）
   words() { const now = performance.now(); if (this._ws && this._wb === G.book && (this.view === 'book' || now - this._wt < 500)) return this._ws;          /* v11：ことば帳を 開いている間は 作り直さない（中で 語は 増えない） */ this._wb = G.book; this._wt = now; return (this._ws = this.words0()); },
-  words0() { const ws = WORDS.filter(w => G.book[w[0]] && (G.book[w[0]].ok + G.book[w[0]].ng) > 0).concat(IDIOMS.map(q => [q[1].join(' '), 'i', q[0]]).filter(w => G.idi && G.idi[w[0]])); if (this.sort !== 'abc') return ws; return ws.map(w => [w[0].toLowerCase(), w]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).map(a => a[1]); },
+  words0() { const ws = WORDS.filter(w => G.book[w[0]] && !W2[w[0]] && (G.book[w[0]].ok + G.book[w[0]].ng) > 0).concat(IDIOMS.map(q => [q[1].join(' '), 'i', q[0]]).filter(w => G.idi && G.idi[w[0]] && !IR[w[0]]));          /* v15：引退した 語と 組は 一覧に 出さない（記録には 残る） */ if (this.sort !== 'abc') return ws; return ws.map(w => [w[0].toLowerCase(), w]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).map(a => a[1]); },
   update() {
     let k; const N = this.ITEMS.length;
     while ((k = Input.take())) {
@@ -7405,13 +7551,13 @@ const Menu = {
     }
     if (this.view === 'book') {
       const ws = this.words(), BR = this.BR, n = Math.max(1, Math.ceil(ws.length / BR)), abc = this.sort === 'abc', cur = this.lower(this.pos()); WIN(8, 8, 304, 224); T('ことば帳', 18, 16, { size: 10, color: '#ffe9a0' });
-      { const wn = ws.filter(w => w[1] !== 'i'), nj = wn.filter(w => WGR[w[0]] === 'j').length, nk = wn.filter(w => WGR[w[0]] === 'k' && !W2[w[0]]).length, n2 = wn.filter(w => W2[w[0]]).length; T(wn.length + '語 出会った／ぜんぶで ' + (G.flags.c2 ? WORD_N + WORD_N2 : WORD_N) + '語', 64, 17, { size: 8, color: '#ffe9a0' }); T((abc && cur ? cur[0].toUpperCase() + '　' : '') + (ws.length ? this.pos() + 1 : 0) + '/' + ws.length, 304, 15, { size: 10, align: 'right', color: '#ffe9a0' }); T(abc ? 'ABC順' : '出会った 順', 18, 27, { size: 6, color: '#9be8a0', shadow: false }); T('準2 ' + nj + '・2級 ' + nk + (n2 ? '・2級＋ ' + n2 : '') + '・ほか ' + (wn.length - nj - nk - n2) + (n2 ? '　3語 ' : '　　3語 ') + (ws.length - wn.length) + '/' + (G.flags.c2 ? IDIOMS.length : IDIOMS.length - IDIOM_N2), 304, 26, { size: 6, align: 'right', color: '#b8c4f0', shadow: false }); }
+      { const wn = ws.filter(w => w[1] !== 'i'), nj = wn.filter(w => WGR[w[0]] === 'j').length, nk = wn.filter(w => WGR[w[0]] === 'k').length, n2 = 0; T(wn.length + '語 出会った／ぜんぶで ' + WORD_N + '語', 64, 17, { size: 8, color: '#ffe9a0' }); T((abc && cur ? cur[0].toUpperCase() + '　' : '') + (ws.length ? this.pos() + 1 : 0) + '/' + ws.length, 304, 15, { size: 10, align: 'right', color: '#ffe9a0' }); T(abc ? 'ABC順' : '出会った 順', 18, 27, { size: 6, color: '#9be8a0', shadow: false }); T('準2 ' + nj + '・2級 ' + nk + (n2 ? '・2級＋ ' + n2 : '') + '・ほか ' + (wn.length - nj - nk - n2) + (n2 ? '　3語 ' : '　　3語 ') + (ws.length - wn.length) + '/' + (G.flags.c2 ? IDIOM_N1 + IDIOM_N3 : IDIOM_N1), 304, 26, { size: 6, align: 'right', color: '#b8c4f0', shadow: false }); }
       if (!ws.length) T('まだ 何も 書かれていない。', 18, 40, { size: 11 });
       ws.slice(this.page * BR, this.page * BR + BR).forEach((w, i) => {
         const b = w[1] === 'i' ? G.idi[w[0]] : G.book[w[0]], y = 37 + i * 19, st = Rev.state(w[1] === 'i' ? 'i:' + w[0] : w[0]), on = i === this.bi;
         if (on) { R(14, y - 3, 292, 18, '#3a5ac0'); T(Say.on ? '🔊' : '▶', 15, y + 1, { size: 8, color: '#ffe066' }); }
-        const gr = w[1] === 'i' ? '' : WGR[w[0]], wmax = gr ? (W2[w[0]] ? 82 : 90) : 104; let wz = 11, mz = 11; while (wz > 6 && TW(w[0], wz) > wmax) wz--; while (mz > 7 && TW(w[2], mz) > 108) mz--;
-        if (gr) T(gr === 'j' ? '準2' : W2[w[0]] ? '2級＋' : '2級', 131, y + 2, { size: 7, align: 'right', color: gr === 'j' ? '#9be8a0' : W2[w[0]] ? '#ff9a8a' : '#ffc070', shadow: false });          /* v08：準2級くらい／2級くらいの 印 */          /* 3語の組は 長いので、重ならない 大きさに する */
+        const gr = w[1] === 'i' ? '' : WGR[w[0]], wmax = gr ? 90 : 104; let wz = 11, mz = 11; while (wz > 6 && TW(w[0], wz) > wmax) wz--; while (mz > 7 && TW(w[2], mz) > 108) mz--;
+        if (gr) T(gr === 'j' ? '準2' : '2級', 131, y + 2, { size: 7, align: 'right', color: gr === 'j' ? '#9be8a0' : '#ffc070', shadow: false });          /* v08：準2級くらい／2級くらいの 印 */          /* 3語の組は 長いので、重ならない 大きさに する */
         T(w[0], 26, y + (11 - wz) / 2, { size: wz, color: st === 'due' ? '#ffb0a0' : st === 'wait' ? '#ffe0a8' : '#fff' }); T(w[2], 134, y + (11 - mz) / 2, { size: mz, color: '#cfe0ff' });
         if (st) T(st === 'due' ? '●' : st === 'wait' ? '○' : '★', 258, y + 1, { size: 9, align: 'right', color: st === 'due' ? '#ff8a7a' : st === 'wait' ? '#ffe0a8' : '#ffe066' });
         T('○' + b.ok + ' ✕' + b.ng, 304, y + 1, { size: 9, align: 'right', color: '#b8c4f0' });
@@ -7428,7 +7574,7 @@ const Menu = {
     if (this.view === 'opt') {
       WIN(8, 8, 304, 192); T('せってい', 18, 16, { size: 10, color: '#ffe9a0' });
       T('単語の えらび方：CEFR-J Wordlist Version 1.5', 160, 124, { size: 8, align: 'center', color: '#cfe0ff' }); T('（東京外国語大学 投野由紀夫研究室）', 160, 135, { size: 8, align: 'center', color: '#cfe0ff' });
-      T(G.flags.c2 ? '「準2」準2級・「2級」2級・「2級＋」その上 の めやす' : '「準2」＝準2級くらい・「2級」＝2級くらい の めやす', 160, 149, { size: 7, align: 'center', color: '#b8c4f0' }); T('日本語の 答えは 自分たちで 書いた', 160, 159, { size: 7, align: 'center', color: '#b8c4f0' });
+      T('「準2」＝準2級くらい・「2級」＝2級くらい の めやす', 160, 149, { size: 7, align: 'center', color: '#b8c4f0' }); T('日本語の 答えは 自分たちで 書いた', 160, 159, { size: 7, align: 'center', color: '#b8c4f0' });
       T('The CEFR-J Wordlist Version 1.5.', 160, 172, { size: 7, align: 'center', color: '#a8b4dc', shadow: false }); T('Compiled by Yukio Tono, Tokyo University of Foreign Studies.', 160, 182, { size: 7, align: 'center', color: '#a8b4dc', shadow: false });
       [['こたえる 時間', (OPT.time * BT.timeMin).toFixed(1) + '秒' + (OPT.time === 4 ? '（ゆっくり）' : '') + '〜'], ['音', OPT.sound ? 'あり' : 'なし'], ['たたかいの はじめの えらび', MODE_NAME[OPT.mode]], ['ききとるの 質問', OPT.lis === 't' ? '字で 出す' : !OPT.sound ? '声（音が なしの間は 字）' : '声で 聞く']].forEach((a, i) => { T((i === this.page ? '▶ ' : '　 ') + a[0], 16, 32 + i * 17, { size: 11, color: i === this.page ? '#ffe066' : '#fff' }); T(a[1], 304, 32 + i * 17, { size: a[1].length > 9 ? 9 : 11, align: 'right', color: '#cfe0ff' }); });
       T('時間は 1問ごとに かわる（' + (OPT.time * BT.timeMin).toFixed(1) + '〜' + (OPT.time * BT.timeMax).toFixed(1) + '秒）', 160, 106, { size: 8, align: 'center', color: '#b8c4f0' });
@@ -7550,7 +7696,7 @@ window.__K = {
   bgmTagsAtBoot: !!document.getElementById('bgm-boss'),          // 始まった時、おしりの 曲は まだ 読んでいない（＝曲を 待たずに 始まる）
   get G() { return G; }, set G(v) { G = v; }, get scene() { return scene; }, get B() { return Battle.B; },
   Battle, Field, Menu, Dlg, Pick, Title, UI, Drag, Input, OPT, BT, WORDS, WORD_BY, ENEMIES, GROUPS, MAPS, TILES, MEMBERS, SKILLS, ITEMS, ITEM_IDS, Snd, VERSION,
-  HD, MON, CHARS, hsh, toGrey, PFX, WLV, ERANK, WRANK, WGR, WMIX, WORD_N, wgroup, Rev, REV, REV_KEY, Say, sayKey, SAY_NG, Clock, IDIOMS, RECENT, LISTEN, LIS_BY, Lis, LIS_KEY, W2, I2, REV2_KEY, C2_ZK, C2_RATE, WORD_N2, BOSS_WORDS, TW, ENC, hintNow, SE_SMP, Scroll, PIC, LANDS, advance(ms) { Clock.off += ms; },          // 確かめ用：時計を ms だけ進める
+  HD, MON, CHARS, hsh, toGrey, PFX, WLV, ERANK, WRANK, WGR, WMIX, WORD_N, wgroup, Rev, REV, REV_KEY, Say, sayKey, SAY_NG, Clock, IDIOMS, RECENT, LISTEN, LIS_BY, Lis, LIS_KEY, W2, I2, REV2_KEY, WZ, WCH, CH_ZONES, ZONE_RATE, ZONE_FLAT, MONS: ENEMIES, I3, IR, REV3_KEY, IDIOM_N1, IDIOM_N3, BOSS_KEEP, C2_ZK, C2_RATE, WORD_N2, BOSS_WORDS, TW, ENC, hintNow, SE_SMP, Scroll, PIC, LANDS, advance(ms) { Clock.off += ms; },          // 確かめ用：時計を ms だけ進める
   setSeed, newG, save, loadSave, maxHp, mkMember, restAll, joinMember, pickGroup, useItem, SAVE_KEY, OLD_SAVE_KEY, OPT_KEY,
   // なかまを そろえる（ids の順に 加える。ハルは いつも 先頭）
   party(ids) { G = newG(); G.book = {}; G.idi = {}; G.retry = []; Rev.reset(); Lis.reset(); Say.stop(); (ids || []).forEach(id => G.party.push(mkMember(id))); G.flags.tut = 1; G.flags.elder = 1; },
