@@ -47,7 +47,7 @@ const Input = (function(){
   const BLOCK=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'];
   document.addEventListener('keydown', e=>{ SFX.ensure();
     if (BLOCK.includes(e.code)) e.preventDefault();
-    if (!keys.has(e.code)) edge.add(e.code); keys.add(e.code); onKey(e.code); });
+    if (!keys.has(e.code)) edge.add(e.code); keys.add(e.code); onKey(e.code, e.repeat); });
   document.addEventListener('keyup', e=>keys.delete(e.code));
   return { held:c=>keys.has(c), pressed:c=>edge.has(c), clearEdges:()=>edge.clear() };
 })();
@@ -248,6 +248,7 @@ function overlay(title,col,sub,sub2){ ctx.fillStyle='rgba(0,0,0,0.68)'; ctx.fill
 
 let lastT=0;
 function loop(t){ const dt = lastT ? Math.min(50,t-lastT) : 16; lastT=t;
+  if (state!==stPrev){ stPrev=state; stAt=performance.now(); }
   if (hitstopT>0){ hitstopT=Math.max(0,hitstopT-dt); requestAnimationFrame(loop); return; }
   try {
     if (state==='play') update(dt);
@@ -256,7 +257,7 @@ function loop(t){ const dt = lastT ? Math.min(50,t-lastT) : 16; lastT=t;
   requestAnimationFrame(loop); }
 
 /* =========================================================================
-   ==== GAME ====  ひろゆっけ２ 〜論破クエスト〜 v07
+   ==== GAME ====  ひろゆっけ２ 〜論破クエスト〜 v07（v21：言葉のやりとりを お題ごとに 作り直し）
    DQ風RPG化: Lv/EXP/G・メッセージ窓・どうぐ・ショップ・敵必殺・デッキ構築
    タイプ推理(2戦目から？？？)・観客・ゲージ2択・裏ボス「ひろゆっけミラー」
    ========================================================================= */
@@ -281,12 +282,259 @@ const TAGS = {
 const TAGKEYS = Object.keys(TAGS);
 const HIDDEN_TAG = { name:'？？？', col:'#666e85' };
 
-const ARGS = {
-  emotion: ['みんなそう言ってますよ！','普通に考えておかしいでしょ！','常識的にありえないって！','なんかムカつくんですよ！'],
-  nodata: ['絶対にこっちが正しいです','間違いなくそうなんです','誰が見てもそうですよね','これはもう確定なんです'],
-  dodge: ['でも昔あなた失敗しましたよね','そもそもあなた誰ですか？','その言い方は失礼です','話を変えないでください'],
-  authority: ['専門家が言ってました','テレビでやってましたよ','偉い人もそう言ってます','本に書いてありました'],
+// ===== ひろゆっけ２ v21：言葉のやりとりの 元（ここから ゲームと 一覧の .md の 両方を 作る）=====
+// 1話＝1つの お題の 言い争い。主張は 相手ごと・型ごとに 持ち、1つの 主張に「どこが おかしいか・返し・相手の 一言」を 組で 持つ。
+// 主張の 行：[型, 段(0 序盤／1 中盤／2 追いつめられた), 主張, どこが おかしいか, ひろゆっけの 返し, 言い返された 相手の 一言]
+//   型：e 感情論／n データなし／d 論点ずらし／a 権威
+// 型の 見分け方（1つの 主張に 2つの 型の しるしを 入れない）
+//   e 感情論　　：気持ち（やりたくない・かなしい・気分が いい）を 理由に している
+//   n データなし：「絶対」「100パーセント」「決まってる」と 言い切るだけで、数字や 証拠の 出どころが ない
+//   d 論点ずらし：お題と 別の 話（相手の 欠点・言い方・別の 話題）に 移している
+//   a 権威　　　：「〇〇が 言ってた」「自分は 〇〇だ」と、人や 肩書きを 理由に している
+const SERIFU = {
+  tagKey: { e: 'emotion', n: 'nodata', d: 'dodge', a: 'authority' },
+  def: {
+    emotion: '気持ちを 理由に している',
+    nodata: '言い切るだけで、証拠の 出どころが ない',
+    dodge: 'お題と 別の 話に 移している',
+    authority: '人や 肩書きを 理由に している'
+  },
+  // カードの 決め文句（返しの 1行目）。鍵は カードの 字
+  catch: {
+    'それってあなたの\n感想ですよね': 'それって あなたの 感想ですよね。',
+    'データ\nあるんですか？': 'それ、なんか データ あるんですか？',
+    '論点\nずらさないで': 'いま、その話 してないですよね。',
+    'その専門家\n誰ですか？': 'それ、その人が 言っただけですよね。',
+    '完全\n論破': 'それ、どこから 見ても おかしいですよ。',
+    'ソースは\nおいら': 'ソース、出して もらって いいですか。',
+    '逆に\n質問': '逆に 聞きますけど、いま 何の話でしたっけ。',
+    'うそはうそと\n見抜く': 'だれが 言ったかより、中身ですよね。',
+    '感想\nおかわり': 'それも、あなたの 感想ですよね。'
+  },
+  // 決まった 時の ひとこと（カットインと 左の 吹き出し）。型ごと
+  taunt: {
+    emotion: ['それ、感想ですよね。', '気持ちと 理由は 別です。'],
+    nodata: ['で、根拠は？', '言い切っただけ ですよね。'],
+    dodge: ['話、もどしますね。', 'それ、別の話ですよね。'],
+    authority: ['で、あなたの 意見は？', '言った人より 中身です。']
+  },
+  who: [
+    // ---------- 第一話：ガキ大将タケシ ----------
+    {
+      topic: 'そうじ当番を 代われ',
+      intro: 'おい！ きょうの そうじ当番、おまえが 代われよな！',
+      introReply: 'えっと、当番表だと きょうは タケシくん ですよね。',
+      defeat: 'う、うわ〜ん！ わかったよ、そうじ するよ〜！',
+      defeatReply: 'おつかれさまでした。ちりとり、そこです。',
+      special: 'はい、論破。きょうの 当番は タケシくんです。',
+      timeout: ['だまったな！ じゃあ 代わるって ことだな！', 'へへっ、言い返せねえのか？'],
+      // 外れた 時の 言い返し（鍵＝出した カードの 型）
+      miss: {
+        emotion: 'キモチの話じゃねえ！ ちゃんと 聞けよ！',
+        nodata: 'データとか 知らねえ！ そういう話 してねえだろ！',
+        dodge: 'ずらしてねえ！ ずっと 当番の話だろ！',
+        authority: 'だれかが 言ってた 話なんか してねえぞ！'
+      },
+      // 型の 無い カードの 返し（plain）と、その時の 相手の 一言（mild）。どちらも 鍵＝カードの 字
+      plain: {
+        '嘘つくの\nやめて': '当番表を 見れば 分かる うそは、やめてもらって いいですか。',
+        'ただの\n決めつけ': 'おいらが 代わる 前提なの、ただの 決めつけですよね。',
+        'はい\n撤収': 'はい、この話 おわり。ほうきは そこに ありますよ。'
+      },
+      mild: { '嘘つくの\nやめて': 'う、うそじゃねえ！ …たぶん！', 'ただの\n決めつけ': 'き、決めつけじゃ ねえし！', 'はい\n撤収': 'お、おわってねえ！ 代われよ！' },
+      event: { line: '取り巻き「タケシくん、まけんな！」', sub: '声援に おされて タケシが いきりたった！' },
+      args: [
+        ['e', 0, 'そうじなんか めんどくせえし、やりたくねえんだよ！', '「やりたくない」は気持ち。代わる理由ではない', 'やりたくないのは みんな 同じで、だから 当番で 回してるんですよね。', 'うっ…そ、それは そうだけど…'],
+        ['e', 0, 'オレが こんなに たのんでるのに… かなしいぞ！ つらいぞ！', '「かなしい」「つらい」と気持ちで押している', '強く たのまれても、当番が おいらに 変わるわけじゃ ないですよね。', 'ぐぬぬ…たのみ方の 問題じゃ ねえのか…'],
+        ['e', 1, 'きょうは サッカーが したい 気分なんだ！ わかれよ！', '「気分」は自分のつごう。理由にならない', 'その 気分、おいらが そうじを する 理由には ならないですよね。', 'き、気分じゃ ダメなのかよ…'],
+        ['e', 1, 'ことわられて、オレは すっごく きずついたぞ！', '「きずついた」で押しても当番は同じ', 'きずついたのは 気の毒ですけど、当番表は 変わらないんですよ。', 'つ、つめてえ やつ…'],
+        ['e', 2, 'もう やだやだ！ 代わってくれなきゃ 泣くぞ！', '泣くのは気持ち。代わる理由ではない', '泣くのは 自由ですけど、泣いても ほうきは 動かないですよ。', 'な、泣いてねえし！'],
+        ['e', 2, 'オレが かわいそうだと 思わねえのか！ なあ！', '「かわいそう」と思わせて通そうとしている', 'かわいそうか どうかと、だれの 当番かは 別なんですよね。', 'ち、ちくしょう…同情も きかねえ…'],
+        ['d', 0, 'おまえ、きのう 給食の 牛乳 のこしただろ！', 'お題はそうじ当番。牛乳は関係ない', '牛乳の話は あとで 聞くんで、いまは 当番の話を しませんか。', 'ぎ、牛乳は 関係ねえか…'],
+        ['d', 1, 'そういう おまえは、わすれもの ばっかりじゃねえか！', '相手の欠点を言っても当番は同じ', 'おいらの わすれものと、タケシくんの 当番は つながらないですよね。', 'うぐ…話、そらせなかった…'],
+        ['d', 1, 'おまえ、しゃべり方が へんだぞ！ まず それを 直せよ！', 'しゃべり方の話にすりかえている', 'しゃべり方は 直しますけど、それで 当番は 代わらないですよね。', 'な、直されても こまるな…'],
+        ['d', 2, 'そ、そんなことより、あした 遠足だぞ！ おやつ 何 持ってく？', '急に遠足の話。当番からにげている', 'おやつは 後で 決めます。で、きょうの ほうきは だれが 持つんですか。', 'に、にげきれねえ…'],
+        ['n', 0, 'おまえが やった方が、ぜったい 早く 終わるに 決まってる！', '「決まってる」だけで、たしかめていない', 'くらべたこと ないですよね。なんで 決まってるんですか。', 'し、勝負したこと なかった…'],
+        ['n', 1, 'きょうは ぜったい おまえの 番だ！ まちがいない！ 決まってる！', '「ぜったい」だけで、証拠を出していない', 'じゃあ 当番表を 見ましょう。きょうの 所、タケシくんですよ。', 'げっ、表に 書いてある…'],
+        ['n', 2, '当番を 代わると、100パーセント いいことが あるんだぞ！', '「100パーセント」の中身が何もない', 'その 100パーセント、どうやって 数えたんですか。', 'か、数えてねえ…'],
+        ['a', 0, 'うちの 兄ちゃんが、強いやつは そうじ しなくていいって 言ってた！', '兄ちゃんが言っても、決まりは変わらない', 'お兄さんは、このクラスの 当番を 決める人じゃ ないですよね。', 'に、兄ちゃんは 6年だけど…'],
+        ['a', 1, 'テレビで、そうじは 得意な人が やれって 言ってたぞ！', 'テレビの一言は、代わる理由にならない', 'テレビは「タケシくんの 当番を 代われ」とは 言ってないですよね。', 'そ、そこまでは 言ってなかった…'],
+        ['a', 2, 'オレは 班長だぞ！ 班長の 言う事は 聞くもんだ！', '班長でも当番はなくならない', '班長だと、当番が なくなる 決まり、ありましたっけ。', 'そ、そんな 決まり ねえ…']
+      ]
+    },
+    // ---------- 第二話：意識高い系レン ----------
+    {
+      topic: '早起きで 人生が 変わる',
+      intro: '朝5時起き、やってます？ 人生 変わりますよ、マジで。',
+      introReply: 'おいら 夜型なんで。変わる 根拠、あります？',
+      defeat: 'り、リスケ しましょ…僕も 少し 寝ます…',
+      defeatReply: 'おつかれさまでした。よく 寝てください。',
+      special: 'はい、論破。起きる 時間は 人それぞれです。',
+      timeout: ['沈黙…つまり アグリーって ことですね？', 'レスが おそいですね。朝活 不足では？'],
+      miss: {
+        emotion: '気持ちの話は してませんけど？',
+        nodata: 'いや、いまは 数字の話は してないですよね？',
+        dodge: 'ずらしてません。ずっと 朝活の話ですよ？',
+        authority: '「だれかが 言ってた」話は してませんよ？'
+      },
+      plain: {
+        '嘘つくの\nやめて': '「人生が 変わる」を 盛るの、やめてもらって いいですか。',
+        'ただの\n決めつけ': '早起き＝えらい、って ただの 決めつけですよね。',
+        'はい\n撤収': 'はい、この話 おわり。おいら、二度寝 するんで。'
+      },
+      mild: { '嘘つくの\nやめて': 'も、盛っては…いない つもりです…', 'ただの\n決めつけ': 'き、決めつけ…ですかね…', 'はい\n撤収': 'ま、まだ 話は おわってません！' },
+      event: { line: '通行人「それ、ぜんぶ 受け売りなんじゃ…？」', sub: 'レンの メンタルに ヒビが はいった！' },
+      args: [
+        ['a', 0, '海外の 有名な 起業家は、朝5時起きを すすめてるんですよ。', '有名な人がすすめても、正しいとは限らない', 'その人が 成功したのは、早起きの おかげ なんですかね。', 'そ、そこの つながりは…えっと…'],
+        ['a', 0, '僕の メンターが「朝を 制する者は 人生を 制す」って。', 'メンターの名言は、証明ではない', 'メンターさんが 言うと、なんで 本当に なるんですか。', 'メ、メンターは メンターなんで…'],
+        ['a', 1, 'ビジネス書の ベストセラーにも、そう 書いて あります。', '本に書いてある＝正しい、ではない', '売れてる本と、正しい本は、別ですよね。', 'た、たしかに 売れてるだけの 本も…'],
+        ['a', 1, '僕、朝活コミュニティの 運営メンバー なんですよ？', '自分の肩書きは、主張の根拠にならない', '運営の方だと、早起きの 効果が 証明されるんですか。', 'か、肩書きじゃ 足りませんか…'],
+        ['a', 2, 'え、えらい 大学の 先生だって、早起きを すすめてるんですから！', '「先生がすすめている」だけで、中身がない', '先生が すすめると、なんで 人生が 変わるんですか。中身が 知りたいです。', 'な、中身は…読んでないです…'],
+        ['n', 0, '朝5時に 起きれば、生産性は 確実に 3倍に なります。', '「3倍」の数字の出どころがない', 'その 3倍って、だれが どうやって 計ったんですか。', 'は、計っては いないです…'],
+        ['n', 0, '早起きして 失敗した人なんて、1人も いませんから。', '「1人もいない」は、たしかめていない言い切り', '全員に 聞いたんですか。眠くて やめた人、いそうですけど。', 'ぜ、全員には 聞いてない…'],
+        ['n', 1, '夜型の 人は、まちがいなく 損を しています。', '「まちがいなく」だけで、くらべた結果がない', '損って、何と 何を くらべた 結果ですか。', 'く、くらべた 表は ないです…'],
+        ['n', 1, '朝の 時間は、夜より 絶対に 価値が あるんです。まちがいないです。', '言い切っているが、くらべた根拠がない', 'それ、くらべた データは どこに あるんですか。', 'く、くらべた データ…ないです…'],
+        ['n', 2, 'と、とにかく 結果は 必ず 出ます。例外は 1つも ありません。', '「必ず」「例外なし」だけで、証拠がない', '例外が ないって、どうやって たしかめたんですか。', 'た、たしかめては…いないです…'],
+        ['d', 0, 'そもそも ひろゆっけさん、昼まで 寝てるらしい じゃないですか。', '相手の生活の話。早起きの効果とは別', 'おいらが 寝てる話と、早起きで 人生が 変わるかは 別ですよね。', 'べ、別でした…'],
+        ['d', 1, 'ていうか ひろゆっけさん、話すの 早口ですよね。', '話し方の話にすりかえている', 'ゆっくり 話しても、根拠の話は のこりますよ。', 'の、のこりますか…'],
+        ['d', 2, 'そ、それより 最近 話題の サウナ、行きました？', '急にサウナの話。お題からにげている', 'サウナは あとで。早起きの 根拠が まだ 出てないです。', 'に、にげられない…'],
+        ['e', 0, '朝日を あびると、最高に 気持ちいいんですよ！ 幸せです！', '「気持ちいい」は感想。証明ではない', 'それは いいですね。でも 気持ちよさと、人生が 変わるかは 別ですよね。', 'き、気持ちの 話でした…'],
+        ['e', 1, '否定されると、正直 すごく かなしいです…。', '「かなしい」と言っても正しくはならない', 'かなしませたのは すみません。でも 根拠の話は 別ですよね。', 'は、はい…別です…'],
+        ['e', 2, '僕は 朝が 大好きなんです！ この 熱い 思い、伝わりませんか！', '「大好き」「熱い思い」は気持ち。根拠ではない', '熱さは 伝わりました。ただ、熱さと 正しさは 別なんですよね。', 'あ、熱さだけ でした…']
+      ]
+    },
+    // ---------- 第三話：成金社長ゴウ ----------
+    {
+      topic: '高い物ほど 良い物だ',
+      intro: 'ええか、高い物ほど ええ物や。安物 使うとる やつは 二流や。',
+      introReply: 'ねだんと 良さって、同じ ものなんですかね。',
+      defeat: 'ば、バカな…ねふだや のうて、物を 見ろ いうんか…！',
+      defeatReply: 'おつかれさまでした。安くて 良い物、ありますよ。',
+      special: 'はい、論破。ねだんは ねだん、良さは 良さです。',
+      timeout: ['だまったな。ワシの 勝ちで ええな？', '返事も 買えんのか？ ガハハ！'],
+      miss: {
+        emotion: '気持ちの話や ない！ 的はずれや！',
+        nodata: 'いまは 数字の 話なんか しとらんわ！',
+        dodge: 'ずらしとらん！ ずっと 同じ 話や！',
+        authority: 'だれぞが 言うとった 話なんか しとらんで？'
+      },
+      plain: {
+        '嘘つくの\nやめて': '「高い＝良い」って 言い切るの、やめてもらって いいですか。',
+        'ただの\n決めつけ': '安物は 二流って、ただの 決めつけですよね。',
+        'はい\n撤収': 'はい、この話 おわり。おつりは いらないです。'
+      },
+      mild: { '嘘つくの\nやめて': '言い切って 何が わるいんや…', 'ただの\n決めつけ': 'き、決めつけ ちゃうわ！', 'はい\n撤収': 'まだ 話は すんどらんで！' },
+      event: { line: '部下「社長、ここは お金で だまらせましょう」', sub: 'ゴウは 札束で メンタルを 買いもどした！' },
+      args: [
+        ['d', 0, 'そういう 君、けさ 何 食べたんや？ パン だけ やろ？', '朝ごはんの話。ねだんと良さの話とは別', 'おいらの 朝ごはんと、高い物が 良いかは 関係ないですよね。', 'む…朝めしは 関係 なかったか…'],
+        ['d', 0, '君、さいふに なんぼ 入っとるんや。まず そこからや。', '相手のさいふに話をそらしている', 'おいらの さいふの 中身で、品物の 良さは 変わらないですよね。', 'ぐ…そらし そこねた…'],
+        ['d', 1, '若いもんは 口の ききかたが なっとらん！', '言い方の話にすりかえている', '言い方は 気をつけます。で、高いと なぜ 良いんですか。', 'む、むう…話を もどされた…'],
+        ['d', 1, 'それより ワシの 新しい 車 見たか？ ピカピカやで。', '急に車のじまん。お題からはなれている', '車は きれいですね。で、ねだんと 良さの話は どうなりました。', 'じ、じまんで ごまかせんか…'],
+        ['d', 2, 'そ、そんな事より 君、字が きたない らしいな！', '相手の字の話。品物の良さとは関係ない', 'おいらの 字が きたなくても、ねだんと 良さの話は 同じですよね。', 'ぐぬ…それは そうや…'],
+        ['a', 0, 'ワシは 社長やぞ。社長の 言うことは 正しいんや。', '「社長だから正しい」は肩書きで押している', '社長さんでも、まちがうことは ありますよね。', 'し、社長でも まちがうか…'],
+        ['a', 1, '一流の 店の 店長が「高い物は ちがいます」言うとった。', '売る側の人の言葉を根拠にしている', '店長さんは、高い物が 売れると うれしい 立場ですよね。', 'う、売る側の 話やったか…'],
+        ['a', 1, '有名な 評論家も、高級品を ほめとったで。', '有名な人がほめた＝良い物、とは限らない', '評論家さんが ほめると、なんで 良い物に なるんですか。', 'ひょ、評論家は 評論家やし…'],
+        ['a', 2, 'け、経済界の えらい人らも 高い物を すすめとる！', 'えらい人がすすめても、良さの証明ではない', 'えらい人が すすめるのと、品物が 良いのは 別ですよね。', 'べ、別やったんか…'],
+        ['e', 0, '高い物を 持つと 気分が ええんや！ うれしいんや！', '「気分がいい」は感想。品物の良さとは別', '気分が いいのと、品物が 良いのは、別の話ですよね。', 'き、気分の 話やったか…'],
+        ['e', 1, '安物なんか 見るだけで 腹が 立つわ！', '「腹が立つ」は気持ち。安物が悪い理由ではない', '腹が 立つのは 社長の 気持ちで、品物の せいじゃ ないですよね。', 'ワ、ワシの 気持ちの 問題か…'],
+        ['e', 2, 'ワシは かなしい！ 胸が いたむわ！ もう 泣きそうや！', '「かなしい」で押しても正しくはならない', 'かなしませたのは すみません。でも ねだんの話は 別ですよね。', 'うう…同情も 買えんのか…'],
+        ['n', 0, '高い物は 絶対に 長持ち するんや。まちがいない。', '「絶対」だけで、くらべた結果がない', '何年 もったか、くらべた 記録は あるんですか。', 'き、記録は つけとらん…'],
+        ['n', 1, '安物を 買うたら、100パーセント 損するで。', '「100パーセント」の根拠を示していない', '安くて 長く 使えた物、1つも なかったんですか。', 'い、1つくらいは あったな…'],
+        ['n', 2, 'ね、ねだんが 10倍なら、良さも 10倍に 決まっとる！', '「決まっとる」だけで、計った根拠がない', 'その 10倍、どうやって 計ったんですか。', 'は、計れる わけ ないわな…']
+      ]
+    },
+    // ---------- 最終話：ひろゆっけミラー ----------
+    {
+      topic: '論破したら 勝ちなのか',
+      intro: 'どうも。言い負かした方が 正しい。それで よくないですか？',
+      introReply: '…それ、おいらが 言いそうな ことですね。',
+      defeat: 'なるほど…。言い負かされたのに、ふしぎと 納得しました。',
+      defeatReply: '言い負かすより、納得して もらう方が むずかしいんですね。',
+      special: 'はい、論破。…でも、これで 納得しました？',
+      timeout: ['だまるんですか。それ、おいらの 勝ちですよね。', '答えないのは、負けと 同じですよ。'],
+      miss: {
+        emotion: '気持ちの話は してないですよね。聞いてます？',
+        nodata: 'いま、データの話は してないですよ。',
+        dodge: 'ずらしてないです。ずっと 同じ話ですけど。',
+        authority: 'だれかの 言葉を 借りた 話は してないですよ。'
+      },
+      plain: {
+        '嘘つくの\nやめて': '「勝てば 正しい」って、自分に うそ ついてませんか。',
+        'ただの\n決めつけ': '勝ち＝正しい、は ただの 決めつけですよね。…おいらもか。',
+        'はい\n撤収': 'はい、この話 おわり。…に したいんですけどね。'
+      },
+      mild: { '嘘つくの\nやめて': '…うそ、ついてますかね。', 'ただの\n決めつけ': '…決めつけは、おたがいさま ですよね。', 'はい\n撤収': '…まだ、おわれないですよね。' },
+      event: { line: '見物人たちが 息を のんでいる…', sub: 'この間、ぜんぶ こっちのもんです —— 必殺ゲージが みちた！' },
+      args: [
+        ['e', 0, '相手が だまると、スカッと するじゃないですか。', '「スカッとする」は気持ち。正しさとは別', 'スカッと するのと、正しいのは、別の話ですよね。', '…それ、おいらも 思ってました。'],
+        ['e', 1, '言い返されるの、なんか イヤなんですよね。', '「イヤ」は感想。相手がまちがいとは言えない', 'イヤなのは 分かります。でも イヤな 意見が 正しい事も ありますよね。', '…耳が いたいですね。'],
+        ['e', 1, '論破すると、気分が いいんですよ。すっきり するんです。', '「気分がいい」は気持ち。正しさではない', '気分が いいのと、正しいのは、別の話ですよね。', '…気分の話でしたね。'],
+        ['e', 2, '負けるのが こわいんですよ。だから 勝ちたいんです。', '「こわい」は気持ち。勝てば正しい理由ではない', 'こわいのは おいらも 同じです。でも それ、正しさとは 別ですよね。', '…同じ、ですか。'],
+        ['n', 0, '言い負かした方が 正しい。これ、もう 確定で よくないですか？', '「確定」と言うだけで、根拠を出していない', 'その 確定、根拠は 何ですか。言い切った だけですよね。', '…言い切った だけでした。'],
+        ['n', 1, '論破された人は、100パーセント 納得してますよ。', '「100パーセント」をたしかめた根拠がない', 'だまった人に、納得したか 聞いたこと あります？', '…聞いたこと、ないです。'],
+        ['n', 1, '口げんかに 強い人は、ぜったい 得を してます。', '「ぜったい」だけで、くらべていない', '勝って 友だちが へった人も いますよね。くらべました？', '…くらべてないです。'],
+        ['n', 2, 'か、勝てば 人は ついて来るに 決まってます。', '「決まってる」だけで、たしかめていない', 'ついて来た人、数えました？ はなれた人も いそうですけど。', '…はなれた方が 多いかも。'],
+        ['d', 0, 'そういう あなたも、さんざん 論破してきましたよね。', '相手の過去の話。お題の答えになっていない', 'おいらが やってきた事と、それが 正しいかは 別ですよね。', '…別、ですね。'],
+        ['d', 1, 'それより、その 話し方、おいらの まねですよね。', '話し方の話にすりかえている', 'まねは やめます。で、勝てば 正しいんですか。', '…話、もどされました。'],
+        ['d', 1, 'ところで、この スタジオ ちょっと 寒くないですか。', '急に部屋の話。お題からにげている', '寒いのは あとで。まだ 答えを もらってないですよ。', '…にげ場、ないですね。'],
+        ['d', 2, 'そ、そんな事より、あなた 昔 しっぱい しましたよね。', '相手の昔のしっぱいへ話をそらしている', 'しっぱいは 本当です。でも お題の 答えには ならないですよね。', '…そらしても ダメですか。'],
+        ['a', 0, 'おいらは 討論の プロですよ。プロが 言うんだから 正しいです。', '「プロだから正しい」は肩書きで押している', 'プロでも まちがいますよね。肩書きは 理由に ならないです。', '…肩書き、でしたね。'],
+        ['a', 1, 'テレビの えらい 司会者も「勝った方が 正しい」って 言ってましたよ。', 'テレビの人が言った＝正しい、ではない', 'テレビの人が 言うと、なんで 正しく なるんですか。', '…理由は、言ってなかったです。'],
+        ['a', 1, 'ネットの 有名人も「論破は 正義」って 言ってました。', '有名な人の一言は、証明にならない', '有名な人でも、まちがう事は ありますよね。', '…ありますね。'],
+        ['a', 2, 'む、昔の えらい 学者だって、そう 言ってるんです。', '「学者が言った」だけで、中身を言っていない', '学者さんが 言うと、なんで 正しいんですか。中身を 教えてください。', '…すみません、中身は 知らないです。']
+      ]
+    }
+  ],
+  // 幕間（次の 相手への ひとりごと。バナーの 3行目）
+  interlude: ['', '次は 早起きの 人ですか。おいら まだ 眠いです。', '高い物ほど 良い物、ねえ。ねふだ 次第ですかね。', '最後の 相手、言う事が おいらに そっくりです。'],
+  epilogue: 'ミラー「…なるほど」——言い負かすより、納得してもらう方が強い。',
+  trueEpilogue: '——後日。鏡の中の ひろゆっけは、少し 聞き上手に なっていた。'
 };
+
+// ---- v21：やりとりの 部品 ------------------------------------------------------
+const ARG_CH = 40, REPLY_CH = 42;          // 1字を 出す 時間（ミリ秒）
+function sWho(){ return SERIFU.who[clamp(G.enemyIdx,0,SERIFU.who.length-1)]; }
+// 言い分の 段：相手の メンタルが 2/3 を 切ると 中盤、1/3 を 切ると 追いつめられた 段。一度 進んだら 戻らない（乱入で 回復しても）
+function stageNow(){ const r=G.oppHP/enemy().hp; return r>0.66?0:r>0.33?1:2; }
+// 型（HABIT の 割合で 決まった 物）の 中から、まだ 出していない 主張を 段の 近い 順に 出す。出しつくしたら その型だけ 初めから
+function pickArg(tag){
+  if (!G.used || G.usedFor!==G.enemyIdx){ G.used={}; G.usedFor=G.enemyIdx; G.stage=0; G.lastArg=-1; }
+  G.stage=Math.max(G.stage, stageNow());
+  const w=sWho(), all=[]; w.args.forEach((a,i)=>{ if (SERIFU.tagKey[a[0]]===tag) all.push(i); });
+  let pool=all.filter(i=>!G.used[i]);
+  if (!pool.length){ all.forEach(i=>{ delete G.used[i]; }); pool=all.filter(i=>i!==G.lastArg); if (!pool.length) pool=all; }
+  let best=99; pool.forEach(i=>{ best=Math.min(best, Math.abs(w.args[i][1]-G.stage)); });
+  const cand=pool.filter(i=>Math.abs(w.args[i][1]-G.stage)===best);
+  const i=rngPick(cand); G.used[i]=1; G.lastArg=i; const a=w.args[i];
+  return { tag, text:a[2], why:a[3], reply:a[4], back:a[5], idx:i, stage:a[1] };
+}
+// 返し：当たり＝カードの 決め文句＋主張の 中身を 受けた 1文／型の 無い カード＝お題に 沿った 1文／外れ＝決め文句だけ
+function replyFor(card,kind){
+  const c=SERIFU.catch[card.text]||card.bubbles[0], w=sWho();
+  if (kind==='crit') return { opener:'', line:c+'\n'+G.arg.reply };
+  if (kind==='mild') return { opener:'', line:w.plain[card.text]||card.bubbles[0] };
+  return { opener:'', line:c };
+}
+// 読む 時間：字の 数に 合わせる（押せば 先へ 進む）
+function argReadMs(){ return (G.arg?G.arg.text.length:0)*70+400; }
+function replyDurOf(line){ const n=(line||'').length; return Math.min(6500, n*REPLY_CH+600+n*45); }
+function replyN(){ const n=(G.reply.line||'').length; return clamp(Math.ceil((G.replyDur-G.timer)/REPLY_CH),1,n); }
+function resultMsOf(r){ const n=Math.max((r.msg||'').length,(r.eLine||'').length,(r.hiroSub||'').length); return Math.min(5000, 1500+60*n); }
+function introSetup(){ const w=sWho(); G.introReply=w.introReply; G.introVoice=0;
+  G.introA=900+60*w.intro.length; G.introB=800+60*w.introReply.length; G.timer=G.epi+G.introA+G.introB;
+  msg('お題：「'+w.topic+'」'); }
+let stPrev='', stAt=0;                      // 画面（state）が 変わった 時刻。勝ち・負けの 画面に なって 0.7秒は 押しを 受けない
+function justChanged(){ return (state==='over'||state==='continue') && performance.now()-stAt<700; }
+// 押したら 先へ：時計を 0 に するだけ（場面は 飛ばさない＝ダメージは 1回だけ 入る）
+function advanceTalk(){
+  const p=G.phase;
+  if (p==='intro'){ if (G.epi>0){ G.epi=0; G.timer=Math.min(G.timer,G.introA+G.introB); } else if (G.timer>G.introB) G.timer=G.introB; else if (G.phT>300) G.timer=0; return true; }
+  if (p==='reply'){ const full=G.replyDur-(G.reply.line||'').length*REPLY_CH; if (G.timer>full) G.timer=full; else G.timer=0; return true; }
+  if (p==='result'||p==='defeat'){ if (G.phT>300) G.timer=0; return true; }
+  if (p==='tame'||p==='hold'||p==='event'||p==='enemyatk') return true;
+  return false;
+}
+
 
 // ---- カード（デッキ制）------------------------------------------------------
 function baseDeck(){ return [
@@ -313,7 +561,7 @@ const REWARD_CARDS = [
   { text:'逆に\n質問', strong:'dodge', mul:1.2, gaugeB:15,
     bubbles:['逆に聞きますけど、なんでですか？'] },
   { text:'うそはうそと\n見抜く', strong:'authority', mul:1.3, drain:25,
-    bubbles:['うそをうそであると見抜ける人でないと難しい。'] },
+    bubbles:['だれが 言ったかより、中身ですよね。'] },
   { text:'感想\nおかわり', strong:'emotion', mul:1.4,
     bubbles:['それも、あなたの感想ですよね。'] },
   { text:'はい\n撤収', strong:null, mul:1, heal:15,
@@ -335,14 +583,14 @@ const TAUNT_MILD = ['まあ、そうですよね。','はい。','うん、な�
 const COMEBACK   = ['はぐらかさないで！','それ論点ずらしです！','ちゃんと答えてよ！','効いてないですけど？'];
 const TIMEOUT_TAUNTS = ['だんまりですか？（笑）','答えられないんだ〜？','時間切れでーす！','沈黙は敗北ですよ？'];
 const SPECIAL_LINES = ['はい、論破。','はい、それ完全に論破。','これ、もう論破でよくないですか？'];
-const HURT_LINES = ['あれ、おかしいな…','いや、そういう意味じゃなくて…','ちょっと噛み合わなかったですね…','（今のはちょっと効いた…）','え、そこ怒るんですか。'];
-const TIMEOUT_HURT = ['（え、もう時間ですか）','（ぼーっとしてました）','（動画見てて聞いてなかった）'];
+const HURT_LINES = ['あれ、おかしいな…','いや、そういう意味じゃなくて…','ちょっと 噛み合わなかったですね…','（今のはちょっと効いた…）','え、そこ怒るんですか。'];
+const TIMEOUT_HURT = ['（え、もう時間ですか）','（ぼーっとしてました）','（動画見てて 聞いてなかった）'];
 const INTRO_REPLIES = ['どうも、ひろゆっけです。','あ、はい。よろしくお願いします。','別に負ける気しないんですけど。','おいらでよければ相手しますよ。'];
 const DEFEAT_COMMENTS = ['おつかれさまでした。','まあ、そうなりますよね。','はい、次の方どうぞ。','最初から無理だったんですよ。'];
 const MUTTERS = {
   emotion:   ['（感情的になってるなぁ）','（気持ちは分かるんですけどね）','（それ、気分の問題ですよね）'],
   nodata:    ['（根拠、言ってないな）','（断言してるだけっぽいな）','（数字が出てこないんだよなぁ）'],
-  dodge:     ['（話そらそうとしてるな）','（それ今の話と関係なくない？）','（人格攻撃きたな）'],
+  dodge:     ['（話そらそうとしてるな）','（それ今の話と関係なくない？）','（お題から はなれたな）'],
   authority: ['（「誰かが言ってた」ばっかりだな）','（肩書きに弱いタイプかな）','（自分の意見はないのかな）'],
 };
 
@@ -370,9 +618,9 @@ const EPISODES = [
   { title:'最終話「鏡のひろゆっけ」',     lore:'最後の相手は、いちばん論破しづらい人物——自分。' },
 ];
 function episodeOf(i){ return EPISODES[clamp(i,0,EPISODES.length-1)]; }
-const EPILOGUE = '街から屁理屈が消えた。……まあ、あしたにはまた湧くんですけど。';
+const EPILOGUE = SERIFU.epilogue;
 // 無敗（仕切りなおし0回）で全4話を制覇したときだけ出る、もう1行の結び
-const TRUE_EPILOGUE = '——後日。鏡の中のひろゆっけだけが、まだ何か言いたそうにしていた。';
+const TRUE_EPILOGUE = SERIFU.trueEpilogue;
 
 // ---- 幕間（話と話のあいだの独白。次の相手への前振り）--------------------------
 // 第2話〜最終話へ進むときだけ、エピソードバナーの3行目に出る。
@@ -401,14 +649,7 @@ const EVENTS = [
     fn:()=>{ G.audience=clamp(G.audience+25,0,100); G.gauge=CONFIG.gaugeMax; } },
 ];
 
-// ミラーだけ主張テキストがタイプと無関係で、文面から読む手がかりがゼロだった。
-// タイプごとに言いまわしを割りふり、鏡の相手も「読める」ようにする。
-const MIRROR_ARGS = {
-  emotion:   ['それってあなたの感想ですよね？','なんかムカつくんですよね、その言いかた。'],
-  nodata:    ['なんかそういうデータあるんですか？…あ、おいらのセリフか。','これ、もう確定でよくないですか？'],
-  dodge:     ['あなたの負けでよくないですか？','そもそも、その話いま関係あります？'],
-  authority: ['ソースはおいらです。文句あります？','おいらが言ってたって、テレビでやってましたよ。'],
-};
+// v21：ミラーの 主張も SERIFU.who[3] に まとめた（お題「論破したら 勝ちなのか」）
 
 // ---- 論客の口ぐせ（相手ごとの主張タイプの偏り）--------------------------------
 // v16まで主張タイプは毎ターン `rngPick(TAGKEYS)` の完全ランダムで、
@@ -433,6 +674,9 @@ function pickTag(){
 function newSeen(){ const s={}; for (const k of TAGKEYS) s[k]=0; return s; }
 const SCENE_LABEL = { classroom:'🏫 小学校の教室', park:'🛝 公園', street:'🛣 道ばた', studio:'📺 討論スタジオ' };
 
+// v21：名乗り・負けた時・乱入・幕間の 文を、お題に 合わせた 物に さしかえる（数字は さわらない）
+SERIFU.who.forEach((w,i)=>{ const e=ENEMIES[i]; e.intro=w.intro; e.defeat=w.defeat; e.topic=w.topic; if (EVENTS[i]){ EVENTS[i].line=w.event.line; EVENTS[i].sub=w.event.sub; } });
+for (let i=0;i<INTERLUDE.length;i++) INTERLUDE[i]=SERIFU.interlude[i]||'';
 function enemy(){ return ENEMIES[G.enemyIdx]; }
 function tagHidden(){ return G.enemyIdx>0; }        // 2戦目から？？？（1戦目はチュートリアル）
 // 今かけるべきBGMの場面：自分メンタル瀕死=pinch＞大詰め(ミラー/相手瀕死)=boss＞相手ごとの通常曲
@@ -473,7 +717,7 @@ function newGame(){
   msg(episodeOf(0).title);
   msg('ガキ大将タケシが あらわれた！');
   msg((G.noted?'📓 ':'👁 ')+'くせ：'+habitOf().hint);
-  G.epi=3400;
+  G.epi=3400; introSetup();
   markDeep(0);
   saveSnap();
 }
@@ -517,7 +761,7 @@ function doContinue(){
   msg('ひといき ついた —— '+episodeOf(G.enemyIdx).title);
   msg('もういちど '+enemy().name+'と むきあう！（のこり'+left+'かい）');
   msg('👁 くせ：'+habitOf().hint);
-  G.epi=3400;
+  G.epi=3400; introSetup();
   FX.clear(); state='play'; SFX.appear(); SFX.heal(); SFX.startBGM(stageMode());
 }
 
@@ -537,8 +781,7 @@ function drawCards(){
 function prepArgument(){
   const en=enemy();
   const tag=pickTag();
-  const text = en.style==='mirror' ? rngPick(MIRROR_ARGS[tag]) : rngPick(ARGS[tag]);
-  G.arg={ tag, text };
+  G.arg=pickArg(tag);
   G.mutter=rngPick(MUTTERS[tag]);
   for (const c of G.hand) c.sealed=false;
   drawCards();
@@ -549,7 +792,7 @@ function toSelect(){
   const base = CONFIG.selectMs * (slowOn()?CONFIG.slowMul:1);   // 🐢じっくりモードは考える時間がのびる
   G.selectT = G.timerHalf ? base/2 : base;
   G.timerHalf=false;
-  G.speaker='enemy'; G.guarding=false;
+  G.speaker='enemy'; G.guarding=false; G.argT=0;
   G.hMood=0; G.eMood=0.7; G.hPose='idle'; G.ePose='smug';
   SFX.say(enemy().style, 3);   // 相手が主張を「しゃべって」から手番が来る
 }
@@ -572,14 +815,14 @@ function playCard(idx){
   if (match){ kind='crit'; dmg=(26+G.combo*5)*card.mul; gaugeAdd=30+(card.gaugeB||0); }
   else if (!card.strong){ kind='mild'; dmg=15*card.mul; gaugeAdd=12+(card.gaugeB||0); }
   else { kind='miss'; dmg=7; self=enemy().atk+randi(6); gaugeAdd=6; }
-  beginAction({kind,dmg:Math.round(dmg),self,gaugeAdd,special:false,card}, {opener:rngPick(OPENERS), line:rngPick(card.bubbles)});
+  beginAction({kind,dmg:Math.round(dmg),self,gaugeAdd,special:false,card}, replyFor(card,kind));
   G.hand.splice(idx,1); G.discard.push(card); G.sel=-1;
 }
 function unleashSpecial(){
   if (state!=='play'||G.phase!=='select') return;
   if (G.gauge<CONFIG.gaugeMax){ msg('ロンパゲージが たりない！'); SFX.buzz(); return; }
   G.gauge=0; G.flash=1; G.punch=1;
-  const sp=rngPick(SPECIAL_LINES);
+  const sp=sWho().special;
   beginAction({kind:'special', dmg:52+G.combo*4, self:0, gaugeAdd:0, special:true, spLine:sp, card:null}, {opener:'', line:sp});
   SFX.special();
 }
@@ -622,39 +865,39 @@ function timeoutAttack(){
   G.hMood=-0.7; G.hPose='guard'; G.eMood=1; G.ePose='angry';
   G.shakeH=14; FX.shake(6); FX.burst(110,240,'#ff7a7a',14); FX.popup(110,150,'-'+self,'#ff9c9c',22); SFX.buzz();
   msg('じかんぎれ！ '+enemy().name+'の ついげき！ ひろゆっけに '+self+'の ダメージ！');
-  G.result={ msg:rngPick(TIMEOUT_TAUNTS), col:'#ff7a7a', dmg:0, self, timeout:true, hiroSub:rngPick(TIMEOUT_HURT) };
-  G.phase='result'; G.timer=CONFIG.resultMs;
+  G.result={ msg:rngPick(sWho().timeout), col:'#ff7a7a', dmg:0, self, timeout:true, hiroSub:rngPick(TIMEOUT_HURT) };
+  G.phase='result'; G.timer=resultMsOf(G.result);
 }
 
 // ---- 効果適用 -----------------------------------------------------------------
 function applyPending(){
-  const p=G.pending, en=enemy(); let m,col; G.turn++;
+  const p=G.pending, en=enemy(); let m,col,tt=''; G.turn++;
   const audMul = G.audience>=90 ? 1.3 : 1;
   const lvMul = 1+0.05*(G.lv-1);
   let dmg = Math.round(p.dmg*audMul*lvMul);
   if (p.kind==='crit'||p.kind==='special'){
     G.combo++; G.maxCombo=Math.max(G.maxCombo,G.combo);
-    if (p.special){ m=rngPick(TAUNT_CRIT); col='#ffd24a'; FX.burst(360,240,'#ffe27a',34,1.7,'star'); FX.ring(370,196,'#ffe27a',14); FX.shake(15); G.flash=0.9; G.punch=1; hitstop(90);
+    if (p.special){ m='これで 答え、出ましたよね。'; col='#ffd24a'; FX.burst(360,240,'#ffe27a',34,1.7,'star'); FX.ring(370,196,'#ffe27a',14); FX.shake(15); G.flash=0.9; G.punch=1; hitstop(90);
       msg('ひっさつ「はい、論破。」！ '+en.name+'に '+dmg+'の ダメージ！！'); G.exp+=12; G.gold+=20; }
-    else { m = G.combo>=2 ? (rngPick(TAUNT_CRIT)+'  '+G.combo+'コンボ！') : rngPick(TAUNT_CRIT);
+    else { tt=rngPick(SERIFU.taunt[G.arg.tag]); m = G.combo>=2 ? (tt+'\n'+G.combo+'コンボ！') : tt;
       col='#ffe27a'; FX.burst(360,240,'#ffe27a',20,1,'star'); FX.ring(370,196,'#ffe27a',10); SFX.zap(G.combo); FX.shake(8); G.flash=0.5; G.punch=Math.max(G.punch,0.55+Math.min(0.3,G.combo*0.08)); hitstop(55);
       msg('かいしんの ろんぱ！ '+en.name+'に '+dmg+'の ダメージ！'); G.exp+=8; G.gold+=15; }
-    FX.popup(370,150,'-'+dmg,'#ffe27a',26);
+    FX.popup(370,222,'-'+dmg,'#ffe27a',26);
     G.hMood=1; G.hPose = p.special?'ronpa':'point'; G.eMood=-1; G.ePose='shock'; G.shakeE=14; G.eBump=1; G.speaker='hiro';
     G.audience=clamp(G.audience+(p.special?20:12),0,100);
     G.streak++;
     if (G.streak>=3){ G.streak=0; G.myHP=clamp(G.myHP+15,0,G.myMax); G.audience=clamp(G.audience+20,0,100);
       msg('３れんぞく クリティカル！ ぎだいを せいした！ メンタル +15'); SFX.crowd(); SFX.comboFinish(); FX.popup(110,150,'+15','#7dffb0',20); }
-    G.cutin={ t:540, dur:540, text: p.special?(p.spLine||'はい、論破。'):rngPick(TAUNT_CRIT), special:p.special };
+    G.cutin={ t:540, dur:540, text: p.special?'はい、論破。':tt, special:p.special };
     SFX.cutin();
   } else if (p.kind==='mild'){
-    G.combo=0; G.streak=0; m=rngPick(TAUNT_MILD); col='#7ec8ff'; FX.burst(360,240,'#7ec8ff',10); SFX.dull();
-    FX.popup(370,150,'-'+dmg,'#bcdfff',18);
+    G.combo=0; G.streak=0; m='（決め手には ならなかったな）'; col='#7ec8ff'; FX.burst(360,240,'#7ec8ff',10); SFX.dull();
+    FX.popup(370,222,'-'+dmg,'#bcdfff',18);
     G.hMood=0.4; G.hPose='idle'; G.eMood=-0.4; G.ePose='annoyed'; G.shakeE=6; G.speaker='hiro';
     G.audience=clamp(G.audience+2,0,100); G.exp+=4; G.gold+=8;
     msg(en.name+'に '+dmg+'の ダメージ');
   } else {
-    G.combo=0; G.streak=0; m=rngPick(COMEBACK); col='#ff7a7a'; FX.burst(110,240,'#ff7a7a',14); FX.ring(110,196,'#ff7a7a',8); SFX.buzz(); hitstop(35);
+    G.combo=0; G.streak=0; m=sWho().miss[p.card.strong]||rngPick(COMEBACK); col='#ff7a7a'; FX.burst(110,240,'#ff7a7a',14); FX.ring(110,196,'#ff7a7a',8); SFX.buzz(); hitstop(35);
     FX.popup(110,150,'-'+p.self,'#ff9c9c',22);
     G.hMood=-0.7; G.hPose='guard'; G.eMood=1; G.ePose='angry'; G.shakeH=14; FX.shake(6); G.speaker='enemy';
     G.audience=clamp(G.audience-10,0,100);
@@ -668,14 +911,15 @@ function applyPending(){
   }
   // タイプ公開（推理の答え合わせ）＋読みメモへ記録
   if (G.seen && G.arg) G.seen[G.arg.tag]=(G.seen[G.arg.tag]||0)+1;
-  if (tagHidden()) msg('（いまの主張は「'+TAGS[G.arg.tag].name+'」だった）');
+  msg('💡「'+TAGS[G.arg.tag].name+'」'+G.arg.why);   // v21：当たっても 外れても、今の 主張の 型と 理由を 1行で
   G.oppHP=clamp(G.oppHP-dmg,0,en.hp);
   if (p.self) G.myHP=clamp(G.myHP-p.self,0,G.myMax);
   G.gauge=clamp(G.gauge+p.gaugeAdd,0,CONFIG.gaugeMax);
   G.eGauge=clamp(G.eGauge+en.gaugeRate,0,100);
   G.result={ msg:m,col,dmg,self:p.self,special:p.special,
-    hiroSub: p.kind==='miss' ? rngPick(HURT_LINES) : null };
-  G.phase='result'; G.timer=CONFIG.resultMs;
+    hiroSub: p.kind==='miss' ? rngPick(HURT_LINES) : null,
+    eLine: p.kind==='crit' ? G.arg.back : p.kind==='mild' ? (sWho().mild[p.card.text]||null) : null };
+  G.phase='result'; G.timer=resultMsOf(G.result);
   checkLevel();
 }
 
@@ -726,7 +970,7 @@ function beginDefeat(){
   const en=enemy();
   G.phase='defeat'; G.timer=CONFIG.defeatMs;
   G.ePose='shock'; G.eMood=-1; G.hPose='point'; G.hMood=1; G.speaker='enemy';
-  G.defeatComment=rngPick(DEFEAT_COMMENTS);
+  G.defeatComment=sWho().defeatReply; G.timer=CONFIG.defeatMs+50*(en.defeat.length+G.defeatComment.length);
   G.exp+=en.exp; G.gold+=en.gold;
   msg(en.name+'を ろんぱした！ EXP '+en.exp+' と '+en.gold+'G を てにいれた！');
   // 📓くせノート＝論破した相手の「くせの内訳」を永久に書きとめる（次の周から読みメモに棒グラフ）
@@ -786,7 +1030,7 @@ function nextEnemy(){
   if (G.ilude) msg('ひろゆっけ「'+G.ilude+'」');
   msg(en.style==='mirror' ? 'もうひとりの ひろゆっけが あらわれた！！' : en.name+'が あらわれた！');
   msg((G.noted?'📓 ':'👁 ')+'くせ：'+habitOf().hint);
-  G.epi=3400;
+  G.epi=3400; introSetup();
   markDeep(G.enemyIdx);
   saveSnap();
   SFX.appear(); SFX.heal();
@@ -827,23 +1071,24 @@ function update(dt){
   if (G.epi>0) G.epi-=dt;
   if (G.cutin){ G.cutin.t-=dt; if (G.cutin.t<=0) G.cutin=null; }
   SFX.setBGMMode(stageMode());
+  if (G.phase!==G.phPrev){ G.phPrev=G.phase; G.phT=0; } else G.phT+=dt;   // v21：今の 場面に 入ってからの 時間
 
   if (G.phase==='intro'){
       // 相手が名乗る→ひろゆっけが受ける、を声の掛け合いで（吹き出しの出るタイミングに合わせる）
-      if (G.introVoice===0 && G.timer < CONFIG.introMs*0.86){ SFX.say(enemy().style,4); G.introVoice=1; }
-      else if (G.introVoice===1 && G.timer < CONFIG.introMs*0.5){ SFX.say('hiro',3); G.introVoice=2; }
+      if (G.introVoice===0 && G.timer < G.introA+G.introB){ SFX.say(enemy().style,4); G.introVoice=1; }
+      else if (G.introVoice===1 && G.timer < G.introB){ SFX.say('hiro',3); G.introVoice=2; }
       G.timer-=dt; if (G.timer<=0) toSelect(); }
   else if (G.phase==='select'){
-    const prev=G.selectT; G.selectT-=dt;
+    const prev=G.selectT; if (G.argT<argReadMs()) G.argT+=dt; else G.selectT-=dt;   // v21：考える 時間は、主張を 読み終わる ころに 動き出す
     if (G.selectT<=3000 && Math.ceil(prev/1000)!==Math.ceil(G.selectT/1000)) SFX.tick();
     if (G.selectT<=0) timeoutAttack();
   }
-  else if (G.phase==='tame'){ G.timer-=dt; if (G.timer<=0){ G.phase='reply'; G.timer=CONFIG.replyMs; G.hPose=G.pending.special?'ronpa':'point'; G.voiceN=0; SFX.talk(); } }
+  else if (G.phase==='tame'){ G.timer-=dt; if (G.timer<=0){ G.phase='reply'; G.replyDur=replyDurOf(G.reply.line); G.timer=G.replyDur; G.hPose=G.pending.special?'ronpa':'point'; G.voiceN=0; SFX.talk(); } }
   else if (G.phase==='reply'){ G.timer-=dt;
       // ひろゆっけの返しを一文字ずつ「しゃべる」＝論破の核が無音だったのを解消（吹き出しの表示と同期）
-      const line=G.reply.line||'', prog=1-G.timer/CONFIG.replyMs;
-      const n=Math.max(1,Math.ceil(line.length*clamp(prog*1.6,0,1)));
-      if (n>G.voiceN){ for (let k=G.voiceN;k<n;k++){ const ch=line[k];
+      const line=G.reply.line||'';
+      const n=replyN();
+      if (n>G.voiceN){ for (let k=(n-G.voiceN>3?n:G.voiceN);k<n;k++){ const ch=line[k];
           if (ch && k%2===0 && '。、！？…「」　 '.indexOf(ch)<0) SFX.voice('hiro',k); }
         G.voiceN=n; }
       if (G.timer<=0){ G.phase='hold'; G.timer=CONFIG.holdMs; SFX.beat(); } }
@@ -873,6 +1118,7 @@ C.addEventListener('touchstart', e=>{ const t=e.changedTouches[0]; if(!t) return
   touching=true; setCursor(t.clientX,t.clientY); SFX.ensure(); }, {passive:true});
 C.addEventListener('click', ()=>{
   SFX.ensure();
+  if (justChanged()) return;
   if (state==='continue'){ doContinue(); return; }
   // タイトルの 🐢じっくりモード は、スタートさせずに切替だけ行う（指でも押せるよう判定を広げる）
   if (state==='title' && inRect(mouse,tapPad(slowRect()))){ toggleSlow(); return; }
@@ -887,7 +1133,9 @@ C.addEventListener('click', ()=>{
     for (let i=0;i<3;i++){ const x=cardX(i); if (mouse.y>=CARD.y&&mouse.y<=CARD.y+CARD.h&&mouse.x>=x&&mouse.x<=x+CARD.w){ pickReward(i); return; } }
     return;
   }
+  if (advanceTalk()) return;                 // v21：せりふの 間は、押すと 先へ 進む（カードは 出ない）
   if (G.phase!=='select') return;
+  if (G.phT<350){ if (G.argT<argReadMs()) G.argT=argReadMs(); return; }   // v21：送った 指が そのまま わざ・どうぐ・ガード・カードを 押さない ように
   // メニュー（わざ/どうぐ）
   if (G.menu){
     const entries = menuEntries();
@@ -896,7 +1144,8 @@ C.addEventListener('click', ()=>{
   }
   // コマンドボタン（指では26pxが狭いのでタッチ時だけ判定を上下6px広げる）
   for (let i=0;i<CMDS.length;i++){ if (inRect(mouse,tapPad(cmdRect(i)))){ CMDS[i].fn(); return; } }
-  const i=cardAt(mouse.x,mouse.y); if (i>=0) playCard(i);
+  const i=cardAt(mouse.x,mouse.y); if (i>=0){ if (G.phT>=350) playCard(i); }   // v21：せりふを 送った 指が、そのまま カードを 出さない ように
+  else if (G.argT<argReadMs()) G.argT=argReadMs();
 });
 function inRect(m,r){ return m.x>=r.x&&m.x<=r.x+r.w&&m.y>=r.y&&m.y<=r.y+r.h; }
 function tapPad(r){ if(!touching) return r; const p=6; return { x:r.x-4, y:r.y-p, w:r.w+8, h:r.h+p*2 }; }
@@ -1262,19 +1511,40 @@ function hitFlash(cx,cy,amt,col){
 }
 
 // ---- 吹き出し ------------------------------------------------------------------
-function drawBubble(side, tag, text, gold){
-  const bw=214, bh=76, y=88;
+// 行に 分ける：まず 空白（言葉の 切れ目）で 折る。1つの 言葉が 幅より 長い 時は 句読点の 後ろで 折り、それでも 長い 時だけ 字で 折る。行の 頭に 句読点を 置かない
+function talkLines(text,maxW){ const out=[], W1=t=>ctx.measureText(t).width;
+  for (const para of String(text).split('\n')){ let line='';
+    for (const word of para.split(' ')){ if (!word) continue;
+      const test=line?line+' '+word:word;
+      if (W1(test)<=maxW){ line=test; continue; }
+      if (line){ out.push(line); line=''; }
+      if (W1(word)<=maxW){ line=word; continue; }
+      for (const piece of (word.match(/[^、。！？…]+[、。！？…」）]*|[、。！？…」）]+/g)||[word])){
+        if (W1(line+piece)<=maxW){ line+=piece; continue; }
+        if (line){ out.push(line); line=''; }
+        if (W1(piece)<=maxW){ line=piece; continue; }
+        for (const ch of piece){ const t2=line+ch;
+          if (W1(t2)>maxW && line && '。、！？」）…〜ー'.indexOf(ch)<0){ out.push(line); line=ch; } else line=t2; } } }
+    out.push(line); } return out; }
+// v21：bwOpt＝幅（無ければ 214）、shownN＝頭から 何字まで 出すか（無ければ 全部）。高さは 行の 数で 決まり、下の はし（y=164）は 動かない
+function drawBubble(side, tag, text, gold, bwOpt, shownN){
+  const bw=bwOpt||214, lh=19, bottom=164;
+  ctx.font='bold 14px "Segoe UI"';
+  const lines=talkLines(text,bw-30), head=tag?30:12, bh=Math.max(76, head+lines.length*lh+8), y=bottom-bh;
   const x = side==='left' ? 14 : W-14-bw;
   ctx.fillStyle= gold?'#fff3cc':'#ffffff'; rrect(x,y,bw,bh,14); ctx.fill();
   ctx.lineWidth=2; ctx.strokeStyle= gold?'#ffcf4a':(tag?tag.col:'#cfd7ea'); rrect(x,y,bw,bh,14); ctx.stroke();
   ctx.fillStyle=gold?'#fff3cc':'#ffffff';
   if (side==='left'){ ctx.beginPath(); ctx.moveTo(x+40,y+bh); ctx.lineTo(x+30,y+bh+16); ctx.lineTo(x+58,y+bh); ctx.closePath(); ctx.fill(); }
   else { ctx.beginPath(); ctx.moveTo(x+bw-40,y+bh); ctx.lineTo(x+bw-30,y+bh+16); ctx.lineTo(x+bw-58,y+bh); ctx.closePath(); ctx.fill(); }
-  let ty=y+22;
-  if (tag){ ctx.fillStyle=tag.col; rrect(x+12,y+10,96,20,10); ctx.fill();
-    ctx.fillStyle='#fff'; ctx.font='bold 12px "Segoe UI"'; ctx.textAlign='center'; ctx.fillText('相手：'+tag.name,x+12+48,y+24); ty=y+48; }
-  ctx.fillStyle= gold?'#7a3d00':'#20263a'; ctx.font='bold 15px "Segoe UI"'; ctx.textAlign='left';
-  wrapText(text, x+14, ty, bw-26, 21);
+  if (tag){ ctx.fillStyle=tag.col; rrect(x+12,y+8,96,20,10); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font='bold 12px "Segoe UI"'; ctx.textAlign='center'; ctx.fillText('相手：'+tag.name,x+12+48,y+22); }
+  ctx.fillStyle= gold?'#7a3d00':'#20263a'; ctx.font='bold 14px "Segoe UI"'; ctx.textAlign='left';
+  let left = shownN===undefined ? 1e9 : Math.max(1,shownN);
+  for (let i=0;i<lines.length && left>0;i++){ const t=lines[i].slice(0,left); ctx.fillText(t, x+14, y+head+13+i*lh); left-=lines[i].length; }
+  // 押すと 送れる 印（読み終わる ころに 点めつ）
+  const ph=G&&G.phase, wait=ph==='intro'||ph==='result'||ph==='defeat'||(ph==='reply'&&(shownN===undefined||shownN>=String(text).length));
+  if (wait && (clock()/400|0)%2===0){ ctx.font='11px "Segoe UI"'; ctx.fillStyle=gold?'#b07a20':'#8a93b8'; ctx.fillText('▼', x+bw-22, y+bh-7); }
 }
 
 function drawMutter(){
@@ -1341,7 +1611,7 @@ function render(){
   const g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#141a3a'); g.addColorStop(1,'#0c1024');
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
   if(state!=='title'){ ctx.textAlign='left'; ctx.fillStyle='#ffe27a'; ctx.font='bold 22px "Segoe UI"'; ctx.fillText('ひろゆっけ２',16,30);
-  ctx.fillStyle='#8aa'; ctx.font='12px "Segoe UI"'; ctx.fillText('〜論破クエスト〜',146,29); }   // v20：タイトルでは大きなロゴがあるので出さない
+  if (G && state!=='over'){ ctx.fillStyle='#ffe9a8'; ctx.font='bold 12px "Segoe UI"'; ctx.fillText('お題：'+enemy().topic,146,29); } else { ctx.fillStyle='#8aa'; ctx.font='12px "Segoe UI"'; ctx.fillText('〜論破クエスト〜',146,29); } }   // v20：タイトルでは大きなロゴがあるので出さない
   ctx.textAlign='right'; ctx.fillStyle=SFX.on?'#7CFC00':'#888'; ctx.font='12px "Segoe UI"'; ctx.fillText((SFX.on?'♪ON':'♪OFF')+' (M)',W-14,20); ctx.textAlign='left';
 
   if (state==='title'){ renderTitle(); return; }
@@ -1386,24 +1656,21 @@ function render(){
 
   // 吹き出し
   if (G.phase==='intro'){
-    drawBubble('right', null, en.intro, false);
-    if (G.timer < CONFIG.introMs*0.55) drawBubble('left', null, G.introReply, false);
+    if (G.timer < G.introA+G.introB) drawBubble('right', null, en.intro, false);
+    if (G.timer < G.introB) drawBubble('left', null, G.introReply, false);
   }
   else if (G.phase==='select'){
-    drawBubble('right', tagHidden()?HIDDEN_TAG:TAGS[G.arg.tag], G.arg.text, false);
+    drawBubble('right', tagHidden()?HIDDEN_TAG:TAGS[G.arg.tag], G.arg.text, false, 246, Math.ceil(G.argT/ARG_CH));
     drawMutter();
   }
   else if (G.phase==='reply' || G.phase==='hold'){
-    let line=G.reply.line;
-    if (G.phase==='reply'){ const prog=1-G.timer/CONFIG.replyMs; const n=Math.max(1,Math.ceil(line.length*clamp(prog*1.6,0,1))); line=line.slice(0,n); }
-    const shown=(G.reply.opener?G.reply.opener+'\n':'')+line;
-    drawBubble('left', null, shown, G.pending&&G.pending.special);
+    drawBubble('left', null, G.reply.line, G.pending&&G.pending.special, 330, G.phase==='reply'?replyN():undefined);
   } else if (G.phase==='result'){
     if (G.speaker==='enemy'){
       drawBubble('right', null, G.result.msg, false);
       if (G.result.hiroSub) drawBubble('left', null, G.result.hiroSub, false);
     }
-    else drawBubble('left', null, G.result.msg, G.result.special);
+    else { drawBubble('left', null, G.result.msg, G.result.special); if (G.result.eLine) drawBubble('right', null, G.result.eLine, false); }
   } else if (G.phase==='defeat'){
     drawBubble('right', null, en.defeat, false);
     drawBubble('left', null, G.defeatComment, false);
@@ -1756,8 +2023,9 @@ function renderTitle(){
 }
 
 // ---- Input -------------------------------------------------------------------
-function onKey(code){
+function onKey(code,rep){
   if (code==='KeyM'){ SFX.toggle(); return; }
+  if (justChanged()) return;
   if (state==='continue'){
     if (code==='Space'||code==='Enter') doContinue();
     else if (code==='KeyR'){ state='over'; }
@@ -1765,6 +2033,8 @@ function onKey(code){
   if (state==='title' && code==='KeyZ'){ toggleSlow(); return; }
   if (state==='title'||state==='over'){ if (code==='Space'||code==='Enter') startGame(); return; }
   if (state!=='play') { if (code==='KeyR') startGame(); return; }
+  if ((code==='Space'||code==='Enter') && G.phase!=='select' && G.phase!=='shop' && G.phase!=='cardpick'){ if (!rep) advanceTalk(); return; }
+  if (G.phase==='select' && (rep || G.phT<350)) return;   // v21：せりふを 送った キーが、そのまま 必殺や カードを 出さない ように
   if (G.phase==='shop'){
     if (code==='Digit1'||code==='Numpad1') buyItem(0);
     else if (code==='Digit2'||code==='Numpad2') buyItem(1);
