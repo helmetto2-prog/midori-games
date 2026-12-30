@@ -1006,7 +1006,8 @@ function render(){
 
   // items / chests
   ctx.font='18px "Segoe UI"'; ctx.textAlign='center';
-  for (const it of G.items){ const icon = it.kind==='bomb'?'💣': it.kind==='magnet'?'🧲':'🍖';
+  for (const it of G.items){ if (it.kind==='meat') continue;      /* v18：肉は 敵の 上に 描く（drawMeats） */
+    const icon = it.kind==='bomb'?'💣':'🧲';
     const bob=Math.sin(clock()/300+it.x)*3; ctx.fillText(icon, it.x, it.y+bob); }
   ctx.font='22px "Segoe UI"';
   for (const ch of G.chests){ const bob=Math.sin(clock()/280)*3;
@@ -1015,6 +1016,7 @@ function render(){
   // enemies
   drawKamikazeLane();                   /* v17：特攻隊の 通り道（敵の 下） */
   for (const e of G.enemies){ drawEnemy(e); }
+  drawMeats();                          /* v18：肉（敵の 上・敵の弾の 下） */
 
   // enemy bullets
   for (const b of G.ebullets){
@@ -1090,6 +1092,26 @@ function render(){
 }
 
 function shipPath(s){ ctx.beginPath(); ctx.moveTo(0,-s); ctx.lineTo(s*0.75,s*0.85); ctx.lineTo(0,s*0.4); ctx.lineTo(-s*0.75,s*0.85); ctx.closePath(); }
+
+/* v18：地面の 肉だけ 明滅（1秒に 約1.4回・消える 瞬間は 無い）。光は 先に 1枚 描いておいて 写すので、数が 多くても 軽い */
+const MEAT_MS=700; let meatArt=null;
+function meatSprites(){
+  if (meatArt && meatArt.q===Q) return meatArt;
+  const S=56, mk=f=>{ const c=document.createElement('canvas'); c.width=c.height=Math.ceil(S*Q); const x=c.getContext('2d'); x.scale(Q,Q); x.translate(S/2,S/2); f(x); return c; };
+  const icon=x=>{ x.fillStyle='#fff'; x.font='18px "Segoe UI"'; x.textAlign='center'; x.fillText('🍖',0,6); };
+  const base=mk(x=>{ x.fillStyle='rgba(6,8,24,0.72)'; x.beginPath(); x.arc(0,0,14.5,0,TAU); x.fill(); x.strokeStyle='rgba(255,222,165,0.8)'; x.lineWidth=1.8; x.stroke(); icon(x); });
+  const glow=mk(x=>{ const g=x.createRadialGradient(0,0,12,0,0,27); g.addColorStop(0,'rgba(255,190,90,0.75)'); g.addColorStop(1,'rgba(255,150,60,0)');
+    x.fillStyle=g; x.beginPath(); x.arc(0,0,27,0,TAU); x.arc(0,0,14.5,0,TAU,true); x.fill(); x.strokeStyle='#fff4d6'; x.lineWidth=2.6; x.beginPath(); x.arc(0,0,14.5,0,TAU); x.stroke(); });
+  const lit=mk(icon);
+  return meatArt={ q:Q, S, base, glow, lit };
+}
+function drawMeats(){
+  let art=null; const p=0.5-0.5*Math.cos(clock()/MEAT_MS*TAU);
+  for (const it of G.items){ if (it.kind!=='meat') continue; art=art||meatSprites();
+    const S=art.S, x=it.x-S/2, y=it.y+Math.sin(clock()/300+it.x)*3-6-S/2;
+    ctx.save(); ctx.drawImage(art.base,x,y,S,S); ctx.globalAlpha=p; ctx.drawImage(art.glow,x,y,S,S);
+    ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.45*p; ctx.drawImage(art.lit,x,y,S,S); ctx.restore(); }
+}
 
 function drawPlayer(){
   const g=G;
