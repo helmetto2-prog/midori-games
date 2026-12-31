@@ -102,7 +102,7 @@ const KLS = {
 
 // ---- 00_core.js ----
 // ===== ことのはクロニクル：土台 =====
-const VERSION = 'v20', LW = 320, LH = 240, S = 3, TILE = 16;
+const VERSION = 'v21', LW = 320, LH = 240, S = 3, TILE = 16;
 const SAVE_KEY = 'kotonoha_chronicle_save_v3', OLD_SAVE_KEY = 'kotonoha_chronicle_save', OPT_KEY = 'kotonoha_chronicle_opt';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 cv.width = LW * S; cv.height = LH * S; ctx.imageSmoothingEnabled = false;
@@ -216,7 +216,18 @@ function useItem(id) {
 // v13：第2章の 地図に いる時は、前の 版（v12 まで）でも 開ける 形で 書く。場所は 第1章の 森の 出口（SAVE_C1）に しておき、本当の 場所は c2 に 持つ。
 //   v13 で 開くと c2 の 場所へ もどる。前の 版で 開いて きろくし直すと、戦いの数か 遊んだ時間が 変わるので c2 は 使われない（森の 出口から 続く）
 const SAVE_C1 = { map: 'field', x: 37, y: 10, dir: 2 };
-function saveForm() { const m = MAPS[G.map]; if (m && m.ch2) return Object.assign({}, G, SAVE_C1, { c2: { map: G.map, x: G.x, y: G.y, dir: G.dir, b: G.battles, ms: G.playMs } }); if (G.c2) { const g = Object.assign({}, G); delete g.c2; return g; } return G; }
+// v21：広くした 洞と 峰（SAVE_W）は、場所の 数字が 前の 版と ちがう。書く 時は、場所を 前の 版の 入口（ent）に しておき、本当の 場所は c21 に 持つ（c2 と 同じ 考え）。
+//   c21 が 無い（＝前の 版で 書いた）記録は、いずみ → 新しい いずみ・助けた 後の おくの 部屋 → 新しい おくの 部屋・ほかは 新しい 入口へ 置き直す。読むだけでは 書きこまない
+const SAVE_W = {
+  cave: { ent: [2, 14], now: [2, 24], sp: [5, 12, 5, 22], end: (g) => g.flags.cave && g.x >= 18 && g.y >= 11, room: [37, 20] },
+  mount: { ent: [10, 21], now: [14, 29], sp: [11, 9, 15, 16], end: (g) => g.flags.mount && g.x >= 13 && g.y <= 4, room: [24, 3] }
+};
+function saveMove(g) {
+  const w = SAVE_W[g.map], c = g.c21; delete g.c21; if (!w) return; const m = MAPS[g.map], to = (x, y, d) => { g.x = x; g.y = y; if (d != null) g.dir = d; };
+  if (c && typeof c === 'object' && c.map === g.map && g.x === w.ent[0] && g.y === w.ent[1] && c.b === g.battles && c.ms === g.playMs && m.g[c.y] && TILES[m.g[c.y][c.x]] && !TILES[m.g[c.y][c.x]].solid) return to(c.x, c.y, c.dir | 0);
+  if (g.x === w.sp[0] && g.y === w.sp[1]) to(w.sp[2], w.sp[3]); else if (w.end(g)) to(w.room[0], w.room[1]); else to(w.now[0], w.now[1], 3);
+}
+function saveForm() { const m = MAPS[G.map], w21 = SAVE_W[G.map]; if (w21) { const g = Object.assign({}, G, { x: w21.ent[0], y: w21.ent[1], c21: { map: G.map, x: G.x, y: G.y, dir: G.dir, b: G.battles, ms: G.playMs } }); delete g.c2; return g; } if (m && m.ch2) return Object.assign({}, G, SAVE_C1, { c2: { map: G.map, x: G.x, y: G.y, dir: G.dir, b: G.battles, ms: G.playMs } }); if (G.c2) { const g = Object.assign({}, G); delete g.c2; return g; } return G; }
 function save() { try { KLS.setItem(SAVE_KEY, JSON.stringify({ v: 3, G: saveForm() })); return true; } catch (e) { return false; } }
 function loadSave() {
   try {
@@ -227,6 +238,7 @@ function loadSave() {
     g.flags = g.flags || {}; g.book = g.book || {}; g.idi = g.idi || {}; Rev.take(g.retry); g.retry = [];          /* v04 までの「もう一度 出す語」は、時刻が 来ている あつかいで 出し直しの表へ 移す */ g.battles = g.battles | 0; g.playMs = +g.playMs || 0; g.dir = g.dir | 0;
     g.gold = Math.max(0, g.gold | 0); const it = g.items && typeof g.items === 'object' ? g.items : {}; g.items = {}; ITEM_IDS.forEach(k => g.items[k] = Math.max(0, it[k] | 0));
     if (g.c2) { const c = g.c2, m2 = c && typeof c === 'object' && MAPS[c.map]; if (m2 && m2.ch2 && g.map === SAVE_C1.map && g.x === SAVE_C1.x && g.y === SAVE_C1.y && c.b === g.battles && c.ms === g.playMs && c.x >= 0 && c.y >= 0 && c.x < m2.w && c.y < m2.h) { g.map = c.map; g.x = c.x; g.y = c.y; g.dir = c.dir | 0; } delete g.c2; }
+    saveMove(g);
     return g;
   } catch (e) { return null; }
 }
@@ -5159,8 +5171,8 @@ function mkArt() { mkTiles(); for (const k in LOOKS) CHARS[k] = mkChar(LOOKS[k])
     if (!cave) {          // 峰：山の 体の 外は 空と 雲
       let a = w, b = 0; const ex = []; for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) if (isF(x, Math.min(h - 1, y + 1)) || isF(x, y)) { a = Math.min(a, x); b = Math.max(b, x); } ex.push([a - (y > 12 ? 2 : 1), b + (y > 12 ? 2 : 1)]); } mB = mask(w, h, (x, y) => x >= ex[y][0] && x <= ex[y][1], [4, 3]);
       const d = g.createLinearGradient(0, 0, 0, PH); [[0, '#93aed6'], [.16, '#c9d3e6'], [.3, '#f5d9b8'], [.45, '#e9dfe4'], [.75, '#c3c3de'], [1, '#9c9fc8']].forEach(c => d.addColorStop(c[0], c[1])); g.fillStyle = d; g.fillRect(0, 0, PW, PH);
-      const yk = pic('yama_yuki'); if (yk) [[90, 250, 250, .5], [330, 222, 330, .75], [560, 236, 230, .55], [1010, 300, 190, .5], [30, 560, 200, .4], [1030, 690, 190, .4]].forEach(p => { const hh = p[2] * .72, c = K.fit(yk, p[2], hh, p[0] % 20 > 9, '#b9b4d6', .3); g.globalAlpha = p[3]; g.drawImage(c, p[0] - p[2] / 2, p[1] - hh); g.globalAlpha = 1; K.free(c); });
-      const c1 = K.cloud(330, 150, 81, '#fffaf2'), c2 = K.cloud(260, 120, 82, '#e4def0'); for (let i = 0; i < 34; i++) { const s = hsh(i, 1, 630), y = 190 + i * 31, x = i % 2 ? -150 + s * 130 : PW - 190 + s * 90; g.globalAlpha = .9; g.drawImage(i % 3 ? c1 : c2, x, y); } for (let i = 0; i < 6; i++) { g.globalAlpha = .85; g.drawImage(i % 2 ? c1 : c2, -80 + i * 105, 165 + hsh(i, 2, 630) * 40); } g.globalAlpha = 1; K.free(c1); K.free(c2);
+      const fw = map.sora ? w / 22 : 1, fh = map.sora ? h / 24 : 1;          /* v21：広い 峰は 空の 山と 雲も 広げる */ const yk = pic('yama_yuki'); if (yk) [[90, 250, 250, .5], [330, 222, 330, .75], [560, 236, 230, .55], [1010, 300, 190, .5], [30, 560, 200, .4], [1030, 690, 190, .4]].forEach(p => { const hh = p[2] * .72, c = K.fit(yk, p[2], hh, p[0] % 20 > 9, '#b9b4d6', .3); g.globalAlpha = p[3]; g.drawImage(c, p[0] * fw - p[2] / 2, p[1] * fh - hh); g.globalAlpha = 1; K.free(c); });
+      const c1 = K.cloud(330, 150, 81, '#fffaf2'), c2 = K.cloud(260, 120, 82, '#e4def0'); for (let i = 0; i < Math.round(34 * fh); i++) { const s = hsh(i, 1, 630), y = 190 + i * 31, x = i % 2 ? -150 + s * 130 : PW - 190 + s * 90; g.globalAlpha = .9; g.drawImage(i % 3 ? c1 : c2, x, y); } for (let i = 0; i < Math.round(6 * fw); i++) { g.globalAlpha = .85; g.drawImage(i % 2 ? c1 : c2, -80 + i * 105, 165 + hsh(i, 2, 630) * 40); } g.globalAlpha = 1; K.free(c1); K.free(c2);
     }
     const ov = K.cv(PW, PH), og = K.cx(ov), im = og.createImageData(PW, PH), D = im.data, dist = new Float32Array(PW).fill(cave ? 9999 : 34), prev = new Float32Array(PW), slope = cave ? 2.4 : 1.05, o = [0, 0, 0], ink = K.rgb(cave ? '#1d1c30' : '#4a3d42');
     const full = [], none = []; each((x, y) => { let a = true, b = true; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) if (isF(x + i, y + j)) b = false; else a = false; full.push(a); none.push(b); });
@@ -5191,7 +5203,7 @@ function mkArt() { mkTiles(); for (const k in LOOKS) CHARS[k] = mkChar(LOOKS[k])
       const i = (y * PW + x) * 4; D[i] = o[0]; D[i + 1] = o[1]; D[i + 2] = o[2]; D[i + 3] = a * 255;
     } }
     og.putImageData(im, 0, 0); g.drawImage(ov, 0, 0); K.free(ov); K.grain(g, 0, 0, PW, PH, cave ? .06 : .1);
-    if (cave) [[13.5, 4, 150], [21.5, 13.4, 170], [3.4, 12.6, 110]].forEach(q => { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = .2; g.drawImage(K.glow(32, '#ffd9a0'), q[0] * TS - q[2], q[1] * TS - q[2] * .62, q[2] * 2, q[2] * 1.24); g.restore(); });          // 天井の すきまから 落ちる 光
+    if (cave) (map.hikari || [[13.5, 4, 150], [21.5, 13.4, 170], [3.4, 12.6, 110]]).forEach(q => { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = .2; g.drawImage(K.glow(32, '#ffd9a0'), q[0] * TS - q[2], q[1] * TS - q[2] * .62, q[2] * 2, q[2] * 1.24); g.restore(); });          // 天井の すきまから 落ちる 光
     // ---- 置く物 ----
     const put = (n, cx, by, ww, flip, tint, ta) => { const p = pic(n); if (!p) return; const hh = ww * p.naturalHeight / p.naturalWidth; K.shadow(g, cx + ww * .1, by - 3, ww * .56, ww * .17, .45); const c = K.fit(p, ww, hh, flip, tint, ta); g.drawImage(c, cx - ww / 2, by - hh); K.free(c); }, spike = (x, y, s, se) => { K.shadow(g, x + 3, y, s * .4, s * .13, .5); K.wash(g, q => K.curve(q, [[x - s * .28, y + 1], [x - s * .15, y - s * .4], [x - s * .05, y - s * 1.05], [x + s * .05, y - s * 1.05], [x + s * .13, y - s * .45], [x + s * .28, y + 1]]), '#847a78', { box: [x - s * .3, y - s, s * .6, s], line: '#26243a', lw: 1.6, light: .3, shade: .55, seed: se }); };
     const free = (px, py) => mF.at(px, py) > .8, sc = K.cloud(260, 90, 83, '#fffdf6'), later = [];
@@ -5979,8 +5991,8 @@ function buildMaps() {
   f.npcs = [{ x: 23, y: 9, mon: 'yoroi', cond: () => !G.flags.armor, talk() { return [['よろい', '…トオサヌ。']]; } }];
   f.onStep = function (x, y) {
     if (x === 5 && y === 14) { Field.enter('town', 11, 18, 3); return true; }
-    if (x === 9 && y === 2) { Field.enter('mount', 10, 21, 3); return true; }
-    if (x === 16 && y === 23) { Field.enter('cave', 2, 14, 3); return true; }
+    if (x === 9 && y === 2) { Field.enter('mount', 14, 29, 3); return true; }
+    if (x === 16 && y === 23) { Field.enter('cave', 2, 24, 3); return true; }
     if (x === 29 && y === 8) { restAll(); save(); Snd.se('heal'); Dlg.show([['', 'いずみの 水で 元気に なった。\nここまでを きろくした。']]); return true; }
     // 森の入口：名なしの よろい（＝ガント）。ページを 持つ リツが いないと、札が 白くて 名前を 返せない
     if (x >= 21 && !G.flags.armor) {
@@ -6020,19 +6032,25 @@ function buildMaps() {
   MAPS.field = f;
 
   // ---------- こだまの洞（南の ほら穴）：おくに ミオ ----------
-  const c = mkMap(26, 17, '#');
-  c.fill(1, 11, 6, 4, 'c'); c.set(5, 12, 'q'); c.set(2, 15, 'x');
-  c.fill(6, 12, 8, 1, 'c'); c.fill(13, 5, 1, 8, 'c'); c.fill(9, 2, 9, 4, 'c'); c.fill(17, 4, 6, 1, 'c'); c.fill(22, 4, 1, 8, 'c'); c.fill(18, 11, 7, 5, 'c'); c.set(16, 3, 'L');
+  // v21：およそ 倍の 広さ。入口の 部屋 →東→ つきあたりを 北 → 広間 → 東 → 南 → ミオの 部屋（大きな 形は 前と 同じ）。わき道：入口の 先の 南（行き止まり）・北への 道の 西（広間の 西へ ぬける 回り道）・南への 道の 西（行き止まり）
+  const herb1 = (flag, text) => { if (G.flags[flag]) return false; G.flags[flag] = 1; G.items.herb = Math.min(9, G.items.herb + 1); Snd.se('coin'); Dlg.show([['', text], ['', 'やくそうを 1つ 手に入れた。']]); return true; };
+  const c = mkMap(42, 28, '#');
+  c.fill(1, 21, 6, 4, 'c'); c.set(5, 22, 'q'); c.set(2, 25, 'x');
+  c.fill(7, 22, 16, 1, 'c'); c.fill(22, 7, 1, 15, 'c'); c.fill(17, 3, 11, 4, 'c'); c.fill(28, 5, 10, 1, 'c'); c.fill(37, 5, 1, 14, 'c'); c.fill(31, 19, 8, 6, 'c'); c.set(26, 3, 'L');
+  c.fill(15, 23, 1, 2, 'c'); c.fill(12, 25, 4, 2, 'c'); c.fill(9, 14, 13, 1, 'c'); c.fill(5, 13, 4, 3, 'c'); c.fill(6, 6, 1, 7, 'c'); c.fill(4, 3, 4, 3, 'c'); c.fill(8, 4, 9, 1, 'c'); c.fill(30, 11, 7, 1, 'c'); c.fill(27, 10, 3, 3, 'c');
+  c.hikari = [[22.5, 5, 150], [35, 22, 170], [3.6, 22.8, 110], [7, 14.6, 100], [28.5, 11.6, 90]];
   c.name = 'こだまの洞'; c.bgm = 'cave'; c.zone = () => 'cave'; c.signs = {};
-  c.npcs = [{ x: 22, y: 14, look: 'mio', cond: () => !inParty('mio'), talk() { return [['ミオ', '……！']]; } }, { x: 21, y: 13, mon: 'ohon', cond: () => !G.flags.cave, talk() { return [['', '大きな 本が うなっている。']]; } }];
+  c.npcs = [{ x: 37, y: 22, look: 'mio', cond: () => !inParty('mio'), talk() { return [['ミオ', '……！']]; } }, { x: 36, y: 21, mon: 'ohon', cond: () => !G.flags.cave, talk() { return [['', '大きな 本が うなっている。']]; } }];
   c.onStep = function (x, y) {
-    if (x === 2 && y === 15) { Field.enter('field', 16, 21, 3); return true; }
-    if (x === 5 && y === 12) { restAll(); save(); Snd.se('heal'); Dlg.show([['', 'わき水を のんで 元気に なった。\nここまでを きろくした。']]); return true; }
-    if (x === 16 && y === 3 && !G.flags.letter) {
+    if (x === 2 && y === 25) { Field.enter('field', 16, 21, 3); return true; }
+    if (x === 5 && y === 22) { restAll(); save(); Snd.se('heal'); Dlg.show([['', 'わき水を のんで 元気に なった。\nここまでを きろくした。']]); return true; }
+    if (x === 12 && y === 26 && herb1('c1h1', '行き止まりの 岩の かげに、\n何か 落ちている。')) return true;
+    if (x === 27 && y === 10 && herb1('c1h2', '光の さす すみに、\n何か 生えている。')) return true;
+    if (x === 26 && y === 3 && !G.flags.letter) {
       G.flags.letter = 1; Snd.se('coin');
       Dlg.show([['', '紙の 切れはしが 落ちている。'], ['', '「……ガントの だんなに たのまれた。\n　ページは 風見の峰で あずかる。\n　　　　　　　　　　　　リツ」'], ['', '上の 半分は、やぶれて 無い。'], ['', '紙の 切れはしを 手に入れた。']]); return true;
     }
-    if (x >= 18 && y >= 11 && !G.flags.cave) {
+    if (x >= 31 && y >= 19 && !G.flags.cave) {
       const r = inParty('ritsu'), pg = [['', 'ほら穴の おくで、だれかが 大きな\n本の まものに 追いつめられている！']];
       const ga = inParty('gant');
       if (r && ga) pg.push(['ミオ', 'リツ！ ページを… えっ、\nガントさんまで？'], ['ガント', '話は あとじゃ。うしろ！']);
@@ -6060,16 +6078,20 @@ function buildMaps() {
   MAPS.cave = c;
 
   // ---------- 風見の峰（北の 山）：てっぺんに リツ ----------
-  const mt = mkMap(22, 24, 'N');
-  mt.fill(4, 20, 14, 2, 'n'); mt.set(10, 22, 'v'); mt.fill(4, 16, 1, 4, 'n'); mt.fill(4, 15, 14, 1, 'n'); mt.fill(17, 11, 1, 4, 'n'); mt.fill(5, 10, 13, 1, 'n'); mt.set(11, 9, 'j');
-  mt.fill(5, 6, 1, 4, 'n'); mt.fill(5, 5, 12, 1, 'n'); mt.fill(13, 1, 6, 4, 'n'); mt.set(5, 19, 's'); mt.set(8, 21, 'r'); mt.set(14, 20, 'r'); mt.set(14, 2, 'r');
+  // v21：およそ 倍の 広さ。折れ曲がる 山道の 形は 前と 同じ（左へ → 上 → 右へ → 上 → 左へ → 上 → 右へ → てっぺん）。わき道の たな 2つ（行き止まり）と、まがり角の 広い 所 3つを 足した
+  const mt = mkMap(34, 32, 'N');
+  mt.fill(4, 28, 24, 2, 'n'); mt.set(14, 30, 'v'); mt.fill(4, 24, 1, 4, 'n'); mt.fill(4, 23, 25, 1, 'n'); mt.fill(28, 22, 4, 3, 'n'); mt.fill(29, 18, 1, 4, 'n'); mt.fill(5, 17, 25, 1, 'n'); mt.set(15, 16, 'j');
+  mt.fill(3, 16, 4, 3, 'n'); mt.fill(5, 12, 1, 4, 'n'); mt.fill(5, 11, 20, 1, 'n'); mt.fill(24, 10, 6, 3, 'n'); mt.fill(24, 5, 1, 5, 'n'); mt.fill(19, 1, 9, 4, 'n'); mt.fill(15, 21, 1, 2, 'n'); mt.fill(12, 20, 7, 1, 'n'); mt.fill(9, 9, 1, 2, 'n'); mt.fill(6, 7, 8, 2, 'n');
+  mt.set(5, 27, 's'); mt.set(10, 29, 'r'); mt.set(22, 28, 'r'); mt.set(20, 2, 'r'); mt.set(31, 22, 'r'); mt.set(29, 10, 'r'); mt.sora = true;
   mt.name = '風見の峰'; mt.bgm = 'peak'; mt.zone = () => 'mount';
-  mt.signs = { '5,19': () => inParty('mio') ? [['', '立て札の 字は きえている。'], ['ミオ', '「この先 風見の峰。\n　風の 強い日は ひきかえせ」'], ['ミオ', 'そらで 言えるわ。\nむかし、わたしが 書いた 札だもの。']] : [['', '立て札の 字は きえている。\n何と 書いて あったのだろう。']] };
-  mt.npcs = [{ x: 16, y: 2, look: 'ritsu', cond: () => !inParty('ritsu'), talk() { return [['リツ', '……。']]; } }];
+  mt.signs = { '5,27': () => inParty('mio') ? [['', '立て札の 字は きえている。'], ['ミオ', '「この先 風見の峰。\n　風の 強い日は ひきかえせ」'], ['ミオ', 'そらで 言えるわ。\nむかし、わたしが 書いた 札だもの。']] : [['', '立て札の 字は きえている。\n何と 書いて あったのだろう。']] };
+  mt.npcs = [{ x: 25, y: 2, look: 'ritsu', cond: () => !inParty('ritsu'), talk() { return [['リツ', '……。']]; } }];
   mt.onStep = function (x, y) {
-    if (x === 10 && y === 22) { Field.enter('field', 9, 3, 0); return true; }
-    if (x === 11 && y === 9) { restAll(); save(); Snd.se('heal'); Dlg.show([['', '岩の いずみで 元気に なった。\nここまでを きろくした。']]); return true; }
-    if (y <= 4 && x >= 13 && !G.flags.mount) {
+    if (x === 14 && y === 30) { Field.enter('field', 9, 3, 0); return true; }
+    if (x === 12 && y === 20 && herb1('c1h3', '岩だなの はしに、\n何か 生えている。')) return true;
+    if (x === 6 && y === 7 && herb1('c1h4', '見はらしの よい 岩だなに、\n何か 生えている。')) return true;
+    if (x === 15 && y === 16) { restAll(); save(); Snd.se('heal'); Dlg.show([['', '岩の いずみで 元気に なった。\nここまでを きろくした。']]); return true; }
+    if (y <= 4 && x >= 19 && !G.flags.mount) {
       const mi = inParty('mio'), pg = [['', '峰の てっぺんで、だれかが\n1まいの 紙を 風から かばっている。'], ['リツ', 'おっと、近よるなよ。この ページは\n天下の 大うそつき、リツさまの 物だ。']];
       if (mi) pg.push(['ミオ', 'やっぱり ぬすんだのね！'], ['リツ', '…そう 言うと 思ったよ。']);
       pg.push(['', 'そのとき、色のない 風が\nページを さらおうと した！']);
@@ -6120,10 +6142,10 @@ function hintNow() {
   if (!F.tut) return ['里の 南の 門へ 行こう。', out + '里の まん中の 道を 南へ。\n門を 出ようと すると、練習の たたかいが 始まる。'];
   if (F.ch1) return hintCh2(out, low);
   if (!F.cave && !F.mount) return ['なかまを さがそう。南の「こだまの洞」に ミオ、\n北の「風見の峰」に リツ。どちらが 先でも よい。' + rest,
-    (here === 'cave' ? '洞の おくへ：入口から 東 → 北（長い 一本道）\n→ 東 → 南。右下の 広い 部屋に ミオが いる。' : here === 'mount' ? '峰の てっぺんへ：折れ曲がる 山道を 上へ 上へ。\nいちばん 上、右がわの 広い 所に リツが いる。' : (here === 'field' ? '' : toField) + (here === 'field' && G.x >= 17 ? '洞：道を もどり、まがり角の すぐ 西の 分かれ道を 南へ。' : '洞：道を 東へ。里から 2つめの 分かれ道を 南へ。') + (here === 'field' && G.x >= 10 ? '\n峰：道を 西へ もどり、里の すぐ 手前の 分かれ道を 北へ。' : '\n峰：道を 東へ。里から 1つめの 分かれ道を 北へ。')) + train(HINT_NEED.boss1, '草原')];
+    (here === 'cave' ? '洞の おくへ：東の つきあたりを 北 → 広間を 東\n→ 南。右下の 広い 部屋に ミオが いる。' : here === 'mount' ? '峰の てっぺんへ：折れ曲がる 山道を 上へ 上へ。\nいちばん 上、右がわの 広い 所に リツが いる。' : (here === 'field' ? '' : toField) + (here === 'field' && G.x >= 17 ? '洞：道を もどり、まがり角の すぐ 西の 分かれ道を 南へ。' : '洞：道を 東へ。里から 2つめの 分かれ道を 南へ。') + (here === 'field' && G.x >= 10 ? '\n峰：道を 西へ もどり、里の すぐ 手前の 分かれ道を 北へ。' : '\n峰：道を 東へ。里から 1つめの 分かれ道を 北へ。')) + train(HINT_NEED.boss1, '草原')];
   if (!F.mount) return ['北の「風見の峰」の てっぺんへ。\nリツが ページを 持っている。' + rest, (here === 'mount' ? '折れ曲がる 山道を 上へ 上へ。いちばん 上の 右がわ。\nとちゅうに 岩の いずみが ある。' : way('mount')) + train(HINT_NEED.boss1, '草原')];
   if (!F.armor) return ['東の 森の 入口の「よろい」の もとへ。\nリツが ページを 読めば、名前を 返せる。' + (!F.cave ? '\n（先に 南の 洞で ミオを むかえても よい）' : '') + rest, (here === 'field' && G.x >= 19 ? (G.x < 21 && G.y > 9 ? 'この 道を 北へ。つきあたりを 東へ まがると、' : 'この 道を 東へ。') + 'すぐ 先が 森の 入口。' : way('forest')) + train(HINT_NEED.armor, '草原や 洞')];
-  if (!F.cave) return ['南の「こだまの洞」の おくへ。\n大樹の 古い 字は、本の番の ミオが 読める。' + rest, (here === 'cave' ? '入口から 東 → 北（長い 一本道）→ 東 → 南。\n右下の 広い 部屋に ミオが いる。' : way('cave'))];
+  if (!F.cave) return ['南の「こだまの洞」の おくへ。\n大樹の 古い 字は、本の番の ミオが 読める。' + rest, (here === 'cave' ? '入口から 東 → つきあたりを 北 → 広間を 東 → 南。\n右下の 広い 部屋に ミオが いる。' : way('cave'))];
   return ['森の おくの、色のない 大きな木へ。\nミオが 古い 字を 読む。' + rest, (here === 'field' && G.x >= 31 ? 'この 道を 東へ。つきあたりの 大きな木。' : here === 'field' && G.x >= 21 ? 'この 道を 東へ。いずみを すぎた 先、\n道の つきあたりの 大きな木。' : way('tree')) + train(HINT_NEED.tree, '森')];
 }
 
@@ -6969,9 +6991,9 @@ const Pick = {
 };
 
 // v11：まものの 出方（ここの 数字だけで 変えられる）。戦いの後・場所に 入った後の rest 歩は 出ない。その後は 1歩ごとに 同じ 割合（平均の 歩数＝rest＋1/割合）
-//   草原 約19歩（v18：1/20 → 1/15。v10 までと 同じ）・草原の道 約49歩・洞 約19歩・峰 約25歩・森 約17.5歩・色のない森 約16歩
+//   草原 約15.5歩（v21：1/15 → 1.3/15＝3割アップ。v18 は 約19歩）・草原の道 約49歩・洞 約19歩・峰 約25歩・森 約17.5歩・色のない森 約16歩
 //   elite＝出会いの うち「あらぶる まもの」（ちょっと 強い）が まじる 割合。なかまが 1人の間は eliteSolo。むれの時は 1体だけ
-const ENC = { rest: 4, road: 1 / 45, plain: 1 / 15, cave: 1 / 15, mount: 1 / 21, forest: 1 / 13.5, grey: 1 / 12, no: 1 / 18, tani: 1 / 15, tou: 1 / 18, shoko: 1 / 14, elite: 0.2, eliteSolo: 0.1, eliteHp: 1.3, eliteAtk: 1.15, eliteGold: 1.6,
+const ENC = { rest: 4, road: 1 / 45, plain: 1.3 / 15, cave: 1 / 15, mount: 1 / 21, forest: 1 / 13.5, grey: 1 / 12, no: 1 / 18, tani: 1 / 15, tou: 1 / 18, shoko: 1 / 14, elite: 0.2, eliteSolo: 0.1, eliteHp: 1.3, eliteAtk: 1.15, eliteGold: 1.6,
   // v12 ⑪ ふいうち：「気づいていない」（20%）に ならなかった 出会いの うち、この 割合で 起きる。こちらが 強いほど 起きにくい（× 1/強さの比。ambLo〜ambHi 倍）。なかまが 1人の間は ambushSolo。2回 続けては 起きない
   ambush: { road: 0.1, plain: 0.06, cave: 0.2, mount: 0.2, forest: 0.28, grey: 0.3, no: 0.15, tani: 0.2, tou: 0.2, shoko: 0.25 }, ambushSolo: 0, ambLo: 0.5, ambHi: 1.5 };
 const Field = {
@@ -6983,7 +7005,7 @@ const Field = {
     const t0 = performance.now(), h = HD.bake(this.map, this.map.skin || G.map, (x, y) => this.tileAt(x, y), !!G.flags.ch1); if (!h || !h.lo) return null; if (this.map.ch3) c3Tone(h); h.key = key; h.ms = Math.round(performance.now() - t0); this.hd = h; return h;
   },
   // 出口の ます（ふむと 外へ出る所）。入った すぐ後は、ほかの ますへ 1歩 動くまで 働かない
-  EXITS: { town: (x, y) => y === 19, field: (x, y) => (x === 5 && y === 14) || (x === 9 && y === 2) || (x === 16 && y === 23), cave: (x, y) => x === 2 && y === 15, mount: (x, y) => x === 10 && y === 22 },
+  EXITS: { town: (x, y) => y === 19, field: (x, y) => (x === 5 && y === 14) || (x === 9 && y === 2) || (x === 16 && y === 23), cave: (x, y) => x === 2 && y === 25, mount: (x, y) => x === 14 && y === 30 },
   isExit(x, y) { const m = this.map; if (m.room) return x === m.start[0] && y === m.start[1] + 1; const f = this.EXITS[G.map]; return (!!f && f(x, y)) || (!!m.exits && m.exits(x, y)); },
   enter(name, x, y, dir) {
     G.map = name; G.x = x; G.y = y; if (dir != null) G.dir = dir; this.map = MAPS[name]; this.mv = null; this.prev = null; this.trail = [[x, y], [x, y], [x, y], [x, y]];
