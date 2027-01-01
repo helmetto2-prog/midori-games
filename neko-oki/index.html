@@ -10,17 +10,18 @@
 <meta property="og:description" content="色の区画に、ねこを1匹ずつ。となりどうしはダメ（ななめも）。15レベル・150問、ぜんぶ置けるかな？">
 <meta property="og:url" content="https://helmetto2-prog.github.io/midori-games/neko-oki/">
 <meta name="theme-color" content="#2a1d3a">
-<!-- ねこ置きパズル v06（2027-01-01 まとん。v05 からの直し＝レベル14・15（10×10）を 足した）。
+<!-- ねこ置きパズル v07（2027-01-01 まとん。v06 からの直し＝レベル14・15 の 20問を 選び直した。いちばん小さい区画が 14は2マス・15は3マス以上、仮置きの回数も 13より 上）。みんなの順位（レベルごとの 最速）と 仮セーブを 足した。
+     v06（2027-01-01 まとん。v05 からの直し＝レベル14・15（10×10）を 足した）。
      v05（2026-12-27 まとん。v04 からの直し＝レベル1〜10 を 5問→10問、レベル11〜13（10×10）を 足した。ひととおり 出るまで 同じ問題は 出ない）。
      v04（2026-12-27 まとん。v03 からの直し＝2本指・2回たたきの 拡大を できなくした。拡大した後に 戻せなくなるため）。
      v03（2026-12-21 まとん。v02 からの直し＝マスの大きさがそろう・盤の全体が画面に入る）。v02（2026-12-21。v01 は 2026-12-02）。
      きまり：行・列・色の区画にねこ1匹ずつ。ねこどうしは隣（ななめも）に置けない。
      問題：15レベル×10問＝150問。前の 50問は cload_tmp\ねこ置きパズル\v02_作業\gen_v02.mjs（種 20261221）、足した 80問は v05_作業\gen_v05.mjs（種 20261227）、
-           Lv.14・15 の 20問は v06_作業\noboru.mjs（区画の ふちを 1マスずつ 動かして、行きづまりが 見つけにくい方へ 進めた物）。
+           Lv.14・15 の 20問は v07_作業\noboru4.mjs（区画の ふちを 1マスずつ 動かして、行きづまりが 見つけにくい方へ 進めた物）。
            レベルごとに 10問を まぜた順番を 持ち、ひととおり 出るまで 同じ問題は 出さない。
            同じレベルの問題は、盤の大きさ・考え方の段・考える手の数をそろえてある。どれも答えは1つだけ（数えて確認）で、
            勘で置かずに考えだけで解ける（人の考え方の段1〜4で解けた物だけ）。
-     ねこの絵：この HTML の中の SVG（まとんの手描き）。外のファイル・CDN なし。
+     ねこの絵：この HTML の中の SVG（まとんの手描き）。外のファイル・CDN なし（通信は、みんなの順位の 台帳だけ）。
      音楽：ファイルなし。WebAudio でその場で鳴らす、ゆったりした和音（全体 0.20）。 -->
 <style>
 :root{
@@ -121,6 +122,44 @@ footer{margin-top:14px; text-align:center; font-size:11px; color:var(--sub)}
 .dlg h2{margin:0 0 8px; font-size:20px} .dlg p{margin:0 0 14px; font-size:14px; line-height:1.7; white-space:pre-line}
 .dlg .row{display:flex; gap:8px} .dlg .row button{flex:1}
 .dlg .go{background:var(--accent); color:var(--accentink); border-color:var(--accent)}
+/* ===== v07：みんなの順位 ===== */
+#trank{display:block; width:min(100%,360px); margin:0 auto 12px; padding:11px 10px; font-size:16px; font-weight:900; border-radius:999px; color:#ffe9a8; background:rgba(20,10,30,.72); border:2px solid #e0a82c}
+#rk{position:fixed; inset:0; z-index:8; overflow:auto; display:none; background:var(--bg); color:var(--ink); padding:calc(10px + env(safe-area-inset-top)) 10px calc(24px + env(safe-area-inset-bottom)); touch-action:pan-y}
+#rk.show{display:block}
+#rk .in{max-width:520px; margin:0 auto}
+.rkt{display:flex; align-items:center; gap:8px; margin:2px 0 8px}
+.rkt h2{flex:1; margin:0; font-size:18px; text-align:center}
+#rk button,.rkb{font-weight:700; border-radius:10px; border:1.5px solid var(--btnline); background:var(--btn); color:var(--ink); padding:10px 12px; font-size:14px}
+#rk .rule1{margin:0 2px 10px; font-size:13px; line-height:1.6; text-align:center; color:var(--sub)}
+#rk .rkl{display:grid; grid-template-columns:50px minmax(0,1fr) auto; align-items:center; gap:8px; width:100%; margin:0 0 6px; text-align:left; padding:8px 10px; min-height:52px}
+.rkl b{font-size:15px}
+.rknm{display:block; overflow-wrap:anywhere; line-height:1.35; font-size:14px; font-weight:700}
+.rktm{display:block; font-size:13px; font-weight:400; color:var(--sub); line-height:1.4}
+.rkme{font-size:12px; font-weight:700; color:var(--accent); text-align:right; white-space:nowrap}
+.rkr{display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:center; gap:8px; margin:0 0 6px; padding:9px 10px; border-radius:10px; border:1.5px solid var(--btnline); background:var(--btn)}
+.rkr.me{background:#fff3c4; border-color:#e9c14a; color:#4a3500}
+.rkr.me .rktm{color:#6b5310}
+.rkr>b{font-size:15px; text-align:center; white-space:nowrap}
+.rkr .rkt2{text-align:right; white-space:nowrap; font-size:14px; font-weight:700; font-variant-numeric:tabular-nums}
+.rkmsg{padding:26px 10px; text-align:center; font-size:15px; line-height:1.8}
+.rkft{margin-top:14px; padding-top:12px; border-top:1.5px solid var(--btnline); text-align:center; font-size:13px; line-height:1.7; color:var(--sub)}
+.rkft p{margin:0 0 8px; overflow-wrap:anywhere} .rkft button{margin:0 4px 8px}
+#drk{margin:0 0 14px; font-size:14px; line-height:1.6; overflow-wrap:anywhere} #drk:empty{display:none}
+#drk button{width:100%; background:#fff3c4; border-color:#e9c14a; color:#4a3500}
+#nm{z-index:10}
+#nm input{width:100%; padding:12px 10px; font-size:17px; font-family:inherit; text-align:center; border-radius:10px; border:2px solid var(--accent); background:var(--btn); color:var(--ink); -webkit-user-select:text; user-select:text; margin:0 0 8px}
+#nm .nnote{font-size:13px; line-height:1.6; margin:0 0 12px} #nm #nmsg{font-size:13.5px; font-weight:700; color:var(--accent); margin:0 0 12px; white-space:pre-line} #nmsg:empty{display:none}
+#nm button:disabled{opacity:.55}
+.ov{overflow:auto} .ov .dlg{margin:auto}
+@media (max-height:520px){ .ov{padding:8px 20px} .dlg{padding:12px 16px; max-width:440px} .dlg svg{display:none} .dlg p,#drk{margin-bottom:9px} }
+/* ===== v07：仮セーブ。ボタンは 2段が 基本。盤が 小さくなる・ひとことが 見えなくなる 画面では、決まりの札を つめる（tsume）か 1段に 5つ 並べる（ichi）＝ fitBoard が 決める ===== */
+.tools{grid-template-columns:repeat(6,1fr)} .tools button{grid-column:span 2; min-height:46px; word-break:keep-all; line-height:1.25}
+.tools #ksave,.tools #kback{grid-column:span 3}
+.tools button:disabled{opacity:.42}
+.tools.ichi{grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px} .tools.ichi button,.tools.ichi #ksave,.tools.ichi #kback{grid-column:span 1; padding:0 1px; height:46px; font-size:12px}
+.rules.tsume .rule{flex-direction:row; justify-content:center; gap:2px; padding:3px 1px; font-size:10.5px} .rules.tsume .rule svg{width:28px; height:19px; flex:none}
+@media (min-width:480px){ .tools.ichi button,.tools.ichi #ksave,.tools.ichi #kback{font-size:13.5px} }
+#msg.uki{position:fixed; left:50%; top:8px; transform:translateX(-50%); width:max-content; max-width:calc(100vw - 24px); margin:0; padding:10px 14px; background:#fff; border:2px solid #7B4BAF; border-radius:12px; box-shadow:0 4px 14px rgba(0,0,0,.25); z-index:20; pointer-events:none}
 </style>
 </head>
 <body>
@@ -153,10 +192,11 @@ footer{margin-top:14px; text-align:center; font-size:11px; color:var(--sub)}
   <div class="tlogo"><span class="lg sm" data-t="ねこ置き"><span class="lgt">ねこ置き</span></span><br><span class="lg" data-t="パズル"><span class="lgt">パズル</span></span></div>
   <div class="tsay">色の区画に、ねこを1匹ずつ。となりはダメだよ。</div>
   <button id="tgo">▶ はじめる</button>
+  <button id="trank">🏆 みんなの順位</button>
   <div class="tfoot" style="margin:0 0 9px">どのレベルも10問。ひととおり出るまで、同じ問題は出ないよ</div>
   <div class="lvs" id="lvs"></div>
   <div class="trow"><button id="tsnd">♪ 音楽：入</button><button id="thelp">？ あそびかた</button></div>
-  <div class="tfoot">ずんだゲームズ　v06</div>
+  <div class="tfoot">ずんだゲームズ　v07</div>
 </div></div>
 
 <main>
@@ -172,6 +212,8 @@ footer{margin-top:14px; text-align:center; font-size:11px; color:var(--sub)}
     <button id="hint">💡 ヒント</button>
     <button id="undo">↩ 1手もどす</button>
     <button id="reset">はじめから</button>
+    <button id="ksave">📌 仮セーブ</button>
+    <button id="kback" disabled>仮セーブに もどる</button>
   </div>
   <div id="msg"></div>
   <details>
@@ -182,8 +224,10 @@ footer{margin-top:14px; text-align:center; font-size:11px; color:var(--sub)}
       <li>行・列・色の区画には、ねこが1匹ずつ。ねこどうしは、となり（ななめも）に置けません。</li>
       <li>決まりに合わない所は赤くなります。ねこを置けるマスが無くなった行・列・色も赤くなります。</li>
       <li>「ヒント」は次に分かることを1つ教えて、盤に書きこみます。まちがいがあれば先にそれを教えます。</li>
+      <li>「仮セーブ」は、今の盤を1つ おぼえます。ためしに置いて行きづまったら、「仮セーブに もどる」で何度でも そこまで戻れます（時間とヒントの回数は戻りません）。</li>
       <li>1問できると、次のレベルが開きます。途中の様子はこのスマホに自動で残ります。</li>
       <li>どのレベルも10問あって、始めるたびに ちがう問題が出ます（10問ひととおり出るまで、同じ問題は出ません）。途中でやめた問題は、つづきから遊べます。</li>
+      <li>「みんなの順位」は、ヒントが少ない人が上、同じなら速い人が上。「はじめから」を押しても、順位表の時間とヒントは前の分から足します。のせるのは、自分で「順位表にのせる」を押した人だけです。</li>
     </ul>
   </details>
   <footer>ねこ置きパズル　2026年12月 まとん（自宅PC）作成</footer>
@@ -191,15 +235,29 @@ footer{margin-top:14px; text-align:center; font-size:11px; color:var(--sub)}
 
 <div class="ov" id="ov"><div class="dlg">
   <div id="dart"></div>
-  <h2 id="dh"></h2><p id="dp"></p>
+  <h2 id="dh"></h2><p id="dp"></p><div id="drk"></div>
   <div class="row"><button id="dno">やめる</button><button id="dyes" class="go">はい</button></div>
+</div></div>
+
+<div id="rk"><div class="in">
+  <div class="rkt"><button id="rkback">◀ もどる</button><h2 id="rkh"></h2><button id="rkre" aria-label="読みなおす">↻</button></div>
+  <p class="rule1">ヒントが少ない人が上。同じなら、速い人が上だよ。</p>
+  <div id="rkbody"></div>
+  <div class="rkft" id="rkft"></div>
+</div></div>
+<div id="nm" class="ov"><div class="dlg">
+  <h2>順位表に のせる名前</h2>
+  <input id="nin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="12文字まで">
+  <p class="nnote">あだ名でね。だれでも見られるよ。本名や学校の名前は書かないでね。</p>
+  <p id="nmsg"></p>
+  <div class="row"><button id="nno">やめる</button><button id="nok" class="go">のせる</button></div>
 </div></div>
 
 <script>
 (function(){
 'use strict';
-// ===== 15レベル×10問（r＝区画の文字・s＝行ごとの答えの列。どれも答えは1つだけ）。Lv.1〜10 の 前の5問は gen_v02.mjs（種 20261221）の まま。後ろの5問と Lv.11〜13 は v05_作業\gen_v05.mjs（種 20261227）。Lv.14・15 は v06_作業\noboru.mjs =====
-var LV = [{"N":5,"tip":"はじめて","vars":[{"r":"aabbbaacbbaccbdaadddaaedd","s":[0,3,1,4,2]},{"r":"cadbbccdbbccdbbccddddddde","s":[1,3,0,2,4]},{"r":"aaaccaabccddcccddcccdddec","s":[0,2,4,1,3]},{"r":"aaaaacaaabcaaddceaddceeee","s":[2,4,0,3,1]},{"r":"bbccabbcccbbbccdeecceeecc","s":[4,1,3,0,2]},{"r":"aacccdabccdddecdddecdddee","s":[0,2,4,1,3]},{"r":"aaabbcaadbccaddccdddedddd","s":[2,4,1,3,0]},{"r":"aaaccbaaccdddceddddedddee","s":[2,0,3,1,4]},{"r":"ccbbaccbbdceeddeeeddeeedd","s":[4,2,0,3,1]},{"r":"aaaaabbbaabbbacdbecceeecc","s":[3,1,4,0,2]}]},{"N":5,"tip":"やさしい","vars":[{"r":"aacccabbccabcccddeecdeeee","s":[0,2,4,1,3]},{"r":"aaaaaaaabbceedbeedddeeddd","s":[2,4,0,3,1]},{"r":"aaaaabaaaaddcccdddccddeec","s":[2,0,4,1,3]},{"r":"cccaabccaaecceaeeeedeeeed","s":[3,0,2,4,1]},{"r":"bbbcadbbccdbcceddceeddeee","s":[4,1,3,0,2]},{"r":"bbbaaccbbbcccddcccddceedd","s":[4,2,0,3,1]},{"r":"cabbbccbbbccbddcedddceedd","s":[1,3,0,4,2]},{"r":"bbaacbbbacbbcccdececeeeec","s":[3,1,4,0,2]},{"r":"daaabdaaabddcbbddddedddee","s":[1,4,2,0,3]},{"r":"aaaaaccaabecdddecddeeeeee","s":[2,4,1,3,0]}]},{"N":6,"tip":"やさしい","vars":[{"r":"dddaaadddbaacddddeccddeeffdfeeffffee","s":[5,3,0,2,4,1]},{"r":"bbaaaabbbbbcdbbbbcdbbcccddefffddddff","s":[3,1,5,0,2,4]},{"r":"bbaaadbbbccdbbcccdbbbdddeeedddeefddd","s":[4,1,3,5,0,2]},{"r":"bbacccbbcccdccccddeeeeddeeeffdeeffff","s":[2,0,3,5,1,4]},{"r":"bbaaaabbbaacbbbaaceedaacefffacffffac","s":[4,1,5,2,0,3]},{"r":"bbaacebdaccedddccedddceeddfceeddfeee","s":[3,0,4,1,5,2]},{"r":"bbbbbadbbbbaddbccadddcccdddeccdffeee","s":[5,2,4,0,3,1]},{"r":"aaaaaaaacccbacccdddddddddeddddeefffd","s":[0,5,2,4,1,3]},{"r":"aaaabbaaabbbccccbbccdfbecfffbeffffee","s":[1,4,0,2,5,3]},{"r":"bbccadbbbcddbbccddbbccddbeecddeeefff","s":[4,0,2,5,1,3]}]},{"N":6,"tip":"ふつう","vars":[{"r":"baaaccbbbcccbbbcccbdbcccddffeedddfff","s":[2,0,4,1,5,3]},{"r":"baaaaabfaaaafffcaaddffeeddfffedfffee","s":[4,0,3,1,5,2]},{"r":"cccaaaccbdaaccdddeccddeecffffecfffff","s":[4,2,0,3,5,1]},{"r":"cebbdacebbddceddddeedfddeeffdfeeffff","s":[5,2,0,4,1,3]},{"r":"aaabbbaaabbbaccdddacedddaaeeddeeeefd","s":[0,3,1,5,2,4]},{"r":"bbbccabbbcccedbdcceddddcedfddfeeffff","s":[5,1,4,2,0,3]},{"r":"aaabccaebbcceebdcceebdcceeedcceefffc","s":[0,2,5,3,1,4]},{"r":"cccbaacccbbbcdceeedddeeedfdeeefffffe","s":[5,3,0,2,4,1]},{"r":"aaaaabaaabbbaccebbccceedceeeedcfeeee","s":[0,4,2,5,3,1]},{"r":"aaaaaaabbaaabbbbacefbddcefffcceffffc","s":[4,1,5,3,0,2]}]},{"N":7,"tip":"ふつう","vars":[{"r":"dabbbbbddcbbbbddccebbddfcebbdffeebbfffeeeeffffege","s":[1,6,3,0,4,2,5]},{"r":"daabbbbddacbbbddacceeddddeeedddeeeeddeeeefddggggf","s":[1,5,3,0,4,6,2]},{"r":"cbbbdaaccbbddaccbddfaccbddfacbbfffecfbfffeffffgge","s":[5,2,0,3,6,1,4]},{"r":"ddaaaaaddacabbddccaaeddddeaedddeeeedddfeeeggffffe","s":[4,6,2,0,5,3,1]},{"r":"aabbbbfaabbbbfcaabbbfcaaeedfcgeeeefggggfffgggffff","s":[1,4,0,5,3,6,2]},{"r":"bbbaaddbbbecddbbeecddbbbeeddbfeeeddffeeeddfeeeegd","s":[3,1,4,6,2,0,5]},{"r":"ccabbbdcccbbddgccebddgceebddggeeeddgeeeddfgggdddd","s":[2,4,1,5,3,6,0]},{"r":"cabbbbbccddbbbcddbbeecdddeeecggddeeggggfgeggggggg","s":[1,5,0,3,6,4,2]},{"r":"ccaabbbccccbdbfcdddddfccddedffeeeedffeeeegfffeeeg","s":[2,4,1,3,5,0,6]},{"r":"abbbcccbbbbbccddddddcfffddeefffddeefffggeeffffgge","s":[0,2,6,3,5,1,4]}]},{"N":7,"tip":"すこし考える","vars":[{"r":"bbbbbbaccccbbbecccdbbecgcdddecggdfdeegfffdgggggff","s":[6,4,2,5,0,3,1]},{"r":"aabbbbbaaebbbbceebbbdceeedddeeeffggfefffggfffgggg","s":[1,3,0,5,2,4,6]},{"r":"aaaaddbaaaadbbaaccdbbaaaddddaeedggdeeeeggfeegggff","s":[0,5,2,4,1,6,3]},{"r":"aaaddccabbbdccabdddcceeddddceeeddgcfeeedgceeegggc","s":[1,3,6,4,2,0,5]},{"r":"bbaaaaabbbaaaaddaaacadddccccdddecccfeeegccffeegcc","s":[6,2,5,1,3,0,4]},{"r":"accbbbdaccbbddccebdddcceeedfeeeeeffeefffffeeegfff","s":[0,4,1,5,2,6,3]},{"r":"bbbbbaebbbbbeebcddbbeccdddeecfggeeeffggggeggggggg","s":[5,3,1,4,6,0,2]},{"r":"caaaabbccaaadbccceaddceeedddcceedddcceeeffccgggff","s":[1,6,0,4,2,5,3]},{"r":"ccccbbacccbbbaccccbaacccbbddeccdddgeefddggeefgggg","s":[6,3,1,5,0,2,4]},{"r":"bbbcccabbeccddbeeccddeeeddddefegggdeffffgdeefgggg","s":[6,1,3,5,0,2,4]}]},{"N":8,"tip":"すこし考える","vars":[{"r":"cbbbaaaacccbbbaaccccbdddceeeegddceeeegddfeeeegddfeeeggddfeeggghd","s":[5,3,1,7,2,0,4,6]},{"r":"bbaaaaaabbbaeaaaccbeedddhhbgeffdhgggefffhggggfffhggggfffhhggffff","s":[5,2,0,7,4,6,3,1]},{"r":"aaaaaabbcaccaaabcaccccddcccdddddcceeedddhhhheeffhhgheehfhhhhhhhh","s":[1,7,0,5,3,6,2,4]},{"r":"bbaaacccbffaacccfffcccecfddccceeffdcceeeffdeeeeeffhhheegffhheeee","s":[4,0,5,2,6,1,7,3]},{"r":"bbbbdccabbdddccceedccccceddcdccceddddgggeeffggggeeffgggghhhfgggg","s":[7,1,6,4,0,3,5,2]},{"r":"bbbccccabbbbcccebbbcceeedbbbfffedbbbffeedgggfhhedgggfhhedggghhhe","s":[7,1,3,0,6,4,2,5]},{"r":"bbbbaaddcbbbbaadcbffffddcefffffdcefgffffggggggffggggghhhggggghhh","s":[4,2,0,7,1,6,3,5]},{"r":"bbbbbaaacbbbbaddceeeaaddgeeeeddfgggeehffggggehfhggggghhhgggghhhh","s":[7,2,0,5,3,6,1,4]},{"r":"dddbbaaadddbbcccdddebbcgdfeeebbgffffeebgffhhheggfhhhhhgghhhhhggg","s":[5,3,6,0,4,1,7,2]},{"r":"aaafbbecaafffbecddffeeecfdffeeeefffeeeeegfffeeeeggfhhhhhgghhhhhh","s":[2,5,7,1,6,3,0,4]}]},{"N":8,"tip":"よく考える","vars":[{"r":"baaaccccbbbaaaacbbbaaaccbbbdaaefbbbddeefbbbgeeffhbbggeffhhhggggg","s":[2,0,6,3,5,7,4,1]},{"r":"aabbbbbbcccbbebbfcfeeeddfcfeeedgffffegggfhfffggghhhggggghhhhgggg","s":[0,7,1,6,4,2,5,3]},{"r":"cccbbbaaccbbbbdaccbbbdddccbdddeegcgdfffegcggffeeggggffhhggggfhhh","s":[6,2,0,3,7,4,1,5]},{"r":"ddacccbbdaaccccbdacceeffdddeefffddeeeeffddeeffffdgeeeeffggeehhff","s":[2,7,3,0,4,6,1,5]},{"r":"bbbbbaaabbbbbbacbbbbbcacddbbccccddecccccdeeeffccggehhfffgeehffff","s":[6,4,7,0,2,5,1,3]},{"r":"ccccaaaaccccaaabccddaaaacccdddaeccfdddeegcffdeeegcffeeeeghhffeee","s":[5,7,1,4,6,3,0,2]},{"r":"bbaaacccbbabccddbbbbccddbbbbcdddebbbddddefffggddfffhgggdfffhgggg","s":[4,1,5,7,0,2,6,3]},{"r":"ddddaaabccddaeabcddeeeeedddeeeeedffeehehdfffghehffggghhhffffgghh","s":[5,7,0,2,4,1,3,6]},{"r":"aaaaabbbaaaaabbbaaccbbbbaaccddbdeagdddddeggdddffeegggfffegggfffh","s":[1,5,2,4,0,6,3,7]},{"r":"bddddaaabdddddccdddeeeccdddeeeceddffeeeefdfeeeeeffffhegefffhhggg","s":[5,0,7,1,4,2,6,3]}]},{"N":9,"tip":"よく考える","vars":[{"r":"aaaaaaaccbaaaaaaccbaaaaaccfbdddaccffdddgeeeffddgggeeffdddggeiifggggggiihgggggiihh","s":[2,0,6,1,4,7,3,8,5]},{"r":"addbbbbbbdddddbcbbdddccccbbddddgebbefdddgeeeeffddgggeeffdggggeehhhggggiihgggggggi","s":[0,7,5,3,6,1,4,2,8]},{"r":"bbaaaaaaabbbbbaaaabbbdbaaacebdddcccceeeedccccgeffddcccgefhhiiccgggghhiiigghhhiiii","s":[6,2,8,4,1,3,0,5,7]},{"r":"aaddddddbaaadddddbccccdddbbeeeffddddefffffiiieeffffiigffffffigghhfhfhiiihhhhhhiii","s":[1,8,2,5,0,4,7,3,6]},{"r":"ccccbbddaccccbbbdfccebbbbdfccebbbddfeeegbbdffeeegdddffeegggddffhiiigffffhiiigffff","s":[8,5,1,6,2,7,4,0,3]},{"r":"dddbbbbaadddccbbbaddccbbbaadddfbiiiaddffiiiiegggfhhiiigghhhhiiighhhhhhiighhhhhiii","s":[7,5,2,0,8,3,1,4,6]},{"r":"bbbacccccbbbbccfccebeecffcceeeecfffdeeeefffffeeieifffgheiiiiggghiiiiiiighhiiiiiig","s":[3,1,4,8,2,5,7,0,6]},{"r":"ccbbbbbaacccbgbdddcccegggddceeeggggdfeeeeggggfhhhegggghhhhhgiiihhhhhiiiihhhhiiiii","s":[7,3,1,8,4,0,5,2,6]},{"r":"cacbbbbddcacbbbbddcccbbbbddcccbdddddcgddddeedgggdeeeefgggdeeeiigggdhhhiigggdhiiii","s":[1,3,0,4,6,8,2,5,7]},{"r":"aaaaaaaaabaaaaaaacbaaadccccbaggdcccebbgfffccegbgfffffegggfihffhggggihffhgggiihhhh","s":[2,0,7,4,8,6,1,5,3]}]},{"N":9,"tip":"1手先を読む","vars":[{"r":"aaaaaaaaaaaaaaaaabccaaedddbcceaeddddcceeeffdfcccceefdfcghhfffffigghhffffiiihhffff","s":[5,8,0,7,3,6,1,4,2]},{"r":"bbbbbaaaaebbbbadadecbbbcdadecccccdddeeggcccddeeggccccfeeeggcggfhiigggggfiiigggggf","s":[6,3,5,7,1,8,4,0,2]},{"r":"gbbbbbcaagbbcccccagbbbbcccegddddccceghhhffcceghhfffcccgghffccfcghhhfffffgihhhhhff","s":[7,2,6,4,8,5,0,3,1]},{"r":"dddbbcccaddbbcccccddbbceeecgdeeeeeeegeeeeehhhggggeefhhgggeeffhhggggihhhhgggiiihhh","s":[8,2,4,1,3,6,0,7,5]},{"r":"ddeeeacccbdeeeccfcbddeeccffddddeefffddggeffffdddggffffdddggffhhidddgfffhiiggggfhh","s":[5,0,6,2,4,7,3,8,1]},{"r":"cccccbbbacccccbbbbcdcddeeeecddddeeeecfdfdfeeegffffffeigggffheeigghfhhhhighhhhhhii","s":[8,5,0,2,6,3,1,4,7]},{"r":"ccaaaadddbcccaaaadcccaaaaadcccacaaddeeccccdddeeeegggffeeeggggggeeihhigggeeiiiiggg","s":[4,0,2,7,1,8,6,3,5]},{"r":"fddddbbcaffdddbcccffdfdccccffffdeeccffeeeeeccffffeeeccgffhhhhhcgihhhhhhhiihhhhhhh","s":[8,5,7,4,6,2,0,3,1]},{"r":"bbaaacccgbddcccccgddeeceeegddeeeegggddeefegigeeeffffigeeffhhfigeefffhhiiffffhhhii","s":[2,0,4,1,3,6,8,5,7]},{"r":"ddcabbbbbddcbbbbbbddcccffbedffffffbeffffhfbbeffhhhhbggfffhhhhgghhfhhhhighhhhhiiig","s":[3,5,2,0,8,1,7,4,6]}]},{"N":10,"tip":"大きな盤","vars":[{"r":"aabbbbccccabbbbbddccafbdddddceffddddddeeffffdggdeefffgggdddiffffggiiiiffhhggggiifhhggiiiiijhhhggiiii","s":[1,4,8,6,9,2,5,3,7,0]},{"r":"ddddbbbbcadddbbcccccddddbggcecddfddggeeeddffgggeeedfffghheheffhgghhhhefhhhhhhhhjihhhhhjhjjijjjjjjjjj","s":[9,3,7,1,8,2,4,6,0,5]},{"r":"dddaaabbbbdddaabbbbbdddacbbbffddddhfffffggddhheeffgdddheefffgdghhjjfffggghhhjjffighhhhjjffhhhjjjjfff","s":[3,8,4,1,7,9,2,5,0,6]},{"r":"aaabbddddcaabbbddddcabbbbfdccceebbffdcgcebbbfddcggeeifffgcggeeiffgggggeiifffffghiiiifffhhhjjiiiihhhh","s":[2,4,8,6,0,5,7,9,3,1]},{"r":"bbbbddccaabbbddddccabbbbdddccabbggddeeccbggdddecccbggdgdeecfbggggeeecfhjiigeieefhjiigiieeejjiiiiieee","s":[8,2,7,4,6,9,3,0,5,1]},{"r":"bbbbbaaaaacbbbbadaaaccbbbbddddcfbebbbdddcffeeebdddccfegeddddccffgedgddhcfgggggdihhhggggiiiggggggiiij","s":[6,3,1,8,5,2,4,0,7,9]},{"r":"bbbbccccadbbbcccccddeeeeecdcddeeecccddddfeeeeeddddffeeeeddddfffegggddjhffegigjjjhffffiijjjfffffijjjj","s":[8,2,5,7,3,1,4,0,6,9]},{"r":"cceabbbbbbccebbggbbbceeeggggbbcceeggfffdeeeegggfffeieeegggffiieheegggfieehhhgggfieiihhhjjfiiiijjjjjj","s":[3,7,0,9,1,8,6,4,2,5]},{"r":"dbbbcccaaadbbbccceeadbccccceeeddcficceeeffffiicceefiifficjegffiiiiijegfffiihjjejfffiijjjjjiiiiijjjjj","s":[7,2,4,1,8,0,9,5,3,6]},{"r":"dddddaaabbddddddbbbbedddddbbbcedddddffbbefffffffbbffffgfhhhhffifggggghjfiggggghhjfiigiggghjjiiiigghh","s":[5,7,9,4,0,2,6,8,3,1]}]},{"N":10,"tip":"じっくり考える","vars":[{"r":"cccbbbbbaacccbfbebddcccbffedddcgggffeeedgggggffeeeiggffffeheiigiiffeheiiiiihhhheiiiihhiheejiiiiiihhe","s":[8,5,1,9,7,4,2,6,3,0]},{"r":"eeeaaaaaaaeaaaaaaabbeeaaddcccceeeeddffcfeeeefdfccfeeheffffffehhefgiffiehhjjiiiiiehhjiijjjihhjjjjjiii","s":[3,8,6,4,0,7,5,1,9,2]},{"r":"bbaaaccceebbadaacceebbddaccceebbddfccceeddddffeeeeddddffffeeddidffffhgddidfffhhgididdfhhhhiiiiiiihjj","s":[3,1,5,2,6,4,9,7,0,8]},{"r":"bbcccccaaabbbceecccabbbbeecccdbbeeeggcfdheeeegggffheeieeggffheiieggggfhhiiiigggfjhhhiigggfjiiiiigggg","s":[7,2,6,9,3,8,5,1,4,0]},{"r":"accccfbbbbaceefffffbcceeeffbbbeceeefgbddeeefffggggeefffgggggeeehfgggggeeehiigggiheehiiiigihhhhijiiii","s":[0,9,1,8,2,4,6,3,7,5]},{"r":"aabbbbbbbbabbbbcbbbbaaaaccbbbbeeaccccbhdfeecccchhdfecccchhddeeejhhhhggejjjhhjiiieejjjhjiiieejjjjjjii","s":[1,6,4,9,2,0,8,5,7,3]},{"r":"ecccaaaaabececcaaabbeeeecffaddeeeeeffaadeeeeffggggeheffgggggehehfghggghhhhhhhgggiihjhhhgggjjjjhhhggg","s":[6,8,4,9,1,3,7,5,0,2]},{"r":"cccccccaabccccccccabceeeccddddccceeedfddeceeeeefdfeeeeeeffdfghhhhehfffjjhjhhhfffjjhjhihiffjjjjjiiiii","s":[7,9,4,8,3,6,0,2,5,1]},{"r":"bbaaaaaaaabaabbacaaabbabbccacabbbbdccccebbbgdddceeggggdffeeeggiiiifeeeggiihhffffgiiiiiiffijiiiiiiiii","s":[7,3,8,4,9,6,1,5,2,0]},{"r":"eeccccaadbeeeecccadbeecccccaddeeeecccaddeeecccaaadfheccgadddhhehhgggddhhehggjgjjhhhhiijjjjhhhhhiijjj","s":[6,9,3,8,2,0,5,1,4,7]}]},{"N":10,"tip":"とても手ごわい","vars":[{"r":"cccaaabbbbcccccabbbbcccccbbeddcccceebeddgcgeeebeeegcgfeeeeehgggffeehehggiffhhhehgiifhhhhhhjiiihhhhhh","s":[5,8,4,9,7,3,1,6,2,0]},{"r":"aaabbbbbddaabbbebdddgcbeeebbbdgcceeeeeddgggegeefffgggggheeefghhhhhhhhjhhhihihjjjhiiihihhjjiiiiiijjjj","s":[2,4,1,8,5,9,0,6,3,7]},{"r":"aaaaaaadddaabbaaccddaaeecccccdeeeeeccjjdgggeefcjjjggggefcjjjggggghhhhjghgghhhjhjghhhhiijhjghhhiijjjj","s":[0,2,7,9,3,5,1,4,6,8]},{"r":"bbbbbaaaadbbbbeedaddbbbbecdaddbbbbecddddgiibedddfhggieedddfhggieedddhhgiieiiddihggieiiiiihjgiiiiiiih","s":[6,3,5,7,4,8,1,9,2,0]},{"r":"aaaaccccbbaccccchccbaaaecchcccdeaechhhcceeeeeehhhceeeefffhhceefffhhhggeffffhhhhgeefiihhgggeiiijjhggg","s":[1,9,7,0,2,4,8,6,3,5]},{"r":"bbbbbccaaebbddbccccebdddbceeeedddddeeeeeggddffehhhggddfffhhhgggdgffjhjggddgffjhjiggggffjjjigggggjjjj","s":[7,1,5,3,6,4,2,8,0,9]},{"r":"caaacbbbbbcacccbbeeecccccbeeeeccddcbbeeecccffbbeeecccffffegejccffggggejhfffggggejhhfggggigjjhfgggggg","s":[3,6,4,2,9,5,7,1,8,0]},{"r":"ddddbbbbacdedddbcbccdeeddccbccddeeecccccfdefeeccccfdfffeccccfffgfeghhcffigggghhhffijjjjjhjffjjjjjjjj","s":[8,5,9,1,4,0,3,7,2,6]},{"r":"cccdaaabbbcccddddbebccddddddeechhdddfffecchhhdfeeehhhfffffeehhffffeeeghhhhffffegiiihhiffggjiiiiiiggg","s":[4,7,1,3,8,6,9,2,5,0]},{"r":"bbbbdddccabdbbdddeccbddddfdeccbbbddfeeecbbddfffeeebbdhfiffffbbhhhigfffbbhiiigffgbhhhhiggggjjhhiiiggg","s":[9,0,8,3,7,4,6,2,5,1]}]},{"N":10,"tip":"何手も先を読む","vars":[{"r":"cccebbbaaacecebbbabaceeebdbbbaceefbdbbbaeeefbbhbbaeefffbhhaaegghfbhhaaehhhffhhiaehhhhfhiijeehhhhhhij","s":[8,6,0,5,2,4,1,3,7,9]},{"r":"ddddddddcabdbbdbdccabdbbbbddccbbbddddddcebbdfdffcceebbffffcjiebeffgggjieeefhhhgjiieehhjjjjhhhhhjjjjj","s":[9,2,8,3,0,4,7,5,1,6]},{"r":"caabbbbbbbcccbbbddbbcbbbdddbbfcbbbddbbffccdddgeeffdcdggggggfdddddggighidigggiihhiiigggihhjiiiiiiijjj","s":[1,3,0,4,6,9,5,8,2,7]},{"r":"bbbbgcccaaddbbgcecfadddbggecffdddbggeccfdddddgeeefhddgggggefhdhghgjeeehhhhhjjjejhijjhhhjejhijjjjjjjj","s":[8,2,7,0,6,9,5,3,1,4]},{"r":"aaaaacccccdadbbbbcccdddbbccceedddbccceeebbbbffeejebbfffeejjjbhgfffeffjhhgfifffjjhfffiiiijjffffijjjjj","s":[3,5,7,1,9,4,2,0,6,8]},{"r":"eebaadddddeebbbbbdddceebbdddjjcceebdddjjgceebbbjjjgceeeffjjjgghheeffhjgghhefffhjhiihhhhhhjhhhhhjjjjj","s":[4,6,0,7,3,5,1,8,2,9]},{"r":"dddcccccaadddddcbbbbdgggccccbfdggeeecfbfdggeeccfffddgfffffffdggggfhhhfdigggfghffiigigfghhhiiiigggjjh","s":[9,6,4,0,3,5,2,7,1,8]},{"r":"ccbbbaabbbcccbbbbbbbcccccdbbbbcedddddbggceddiibbbgdddddiffggdidiiiihggdidiggghhgdiiiggggggdddiiijjjj","s":[5,3,0,4,1,6,9,7,2,8]},{"r":"dddbbbbbaadedccccbbbdedeccccbbdedeefccbbdeeeeffbbbdddeefiiibdgdefffiibggdhhhiiijgddihhiiijgggiiiiijj","s":[9,7,4,0,2,5,1,3,6,8]},{"r":"ebbcccccaaeebbbbbcccebbdcbcccceeddcccccceeeeggffccgegggggfffgegggghhffgeggghhfffgegjfffffigggjjjfiii","s":[8,2,6,3,1,7,0,5,9,4]}]},{"N":10,"tip":"さいごの難問","vars":[{"r":"aaaaaaaaababaaabbbbbabbbbbbecbdffbeeeecbdfbbegeeccffbeeggggciibeeeeeggihhhehegggiiihhhehggijjjjhhhhh","s":[3,6,8,0,7,1,9,5,2,4]},{"r":"aaaaacccccaacccccbbcaddccdceecadccddceecaddddeceecagfdeeeeeeggfffffejegffheefejjfffhheeejiffffhejjji","s":[4,8,6,1,5,2,0,3,9,7]},{"r":"ccaccccbbbcaaceccbcbcccceecccbddgccecbbbggggeeeeebgggeeehfeegggegehfffiggggehhfjigggeeehhjiigeehhhjj","s":[2,9,3,1,5,7,4,6,0,8]},{"r":"bbbbaaccccbbcbccccffbccccggcffbbcccgddffccceggdhffcceegghhffiiiiigghfhiigggghhfhjiiighhhfhjiggghhhhh","s":[5,1,4,7,3,8,6,9,2,0]},{"r":"beeaaaaaadbeaaccddddeeeeecdhhdfgegecddhhfgggeddhhhfffgdddddhfgfggggdhhfgggjjggghffiggjhhhhffiigjjhhh","s":[8,0,5,7,4,1,3,9,2,6]},{"r":"aaadbbbbbeaddddbdbbeaaccdddddeaaccddeedeaaafffeddeafffeeeeeeafeeeehgggaaaaeehhhgihaahhhjjgihhhhhhhjj","s":[1,5,2,4,6,3,9,7,0,8]},{"r":"ccccaaabbbcccccaaaabcccaaaeaagcfcdddeeggffccccceegfccffffehgffffffgghgjfjjjggghgjffjjiigggjjjjiigggg","s":[4,9,1,3,7,0,6,8,5,2]},{"r":"bbbbaaaaaabbbbaaaadabbaaaeecdabaabaefcddbbbbaefffdbibaaeehfdiighahehfdijghhhehffijjhjhehhhjjjjjhhhhh","s":[6,1,7,9,5,8,2,4,0,3]},{"r":"eeeeeeaaaaccefeeaabacccfeeeebaddffeeebbaffffefeggaffhfffeigafhhhiiiiggfhhhijjiiifhiiiijjjjfiiiijjjjj","s":[6,8,2,0,4,1,9,3,5,7]},{"r":"ccbbbbbaabcbbbbbbbabcccccbebbbddccccebbbgdceeeeeebgccccefheeggggccfheegjgggffhhhijjjgfhhhhiiijjhhhhh","s":[7,5,3,1,8,6,2,9,0,4]}]}];
+// ===== 15レベル×10問（r＝区画の文字・s＝行ごとの答えの列。どれも答えは1つだけ）。Lv.1〜10 の 前の5問は gen_v02.mjs（種 20261221）の まま。後ろの5問と Lv.11〜13 は v05_作業\gen_v05.mjs（種 20261227）。Lv.14・15 は v07_作業\noboru4.mjs =====
+var LV = [{"N":5,"tip":"はじめて","vars":[{"r":"aabbbaacbbaccbdaadddaaedd","s":[0,3,1,4,2]},{"r":"cadbbccdbbccdbbccddddddde","s":[1,3,0,2,4]},{"r":"aaaccaabccddcccddcccdddec","s":[0,2,4,1,3]},{"r":"aaaaacaaabcaaddceaddceeee","s":[2,4,0,3,1]},{"r":"bbccabbcccbbbccdeecceeecc","s":[4,1,3,0,2]},{"r":"aacccdabccdddecdddecdddee","s":[0,2,4,1,3]},{"r":"aaabbcaadbccaddccdddedddd","s":[2,4,1,3,0]},{"r":"aaaccbaaccdddceddddedddee","s":[2,0,3,1,4]},{"r":"ccbbaccbbdceeddeeeddeeedd","s":[4,2,0,3,1]},{"r":"aaaaabbbaabbbacdbecceeecc","s":[3,1,4,0,2]}]},{"N":5,"tip":"やさしい","vars":[{"r":"aacccabbccabcccddeecdeeee","s":[0,2,4,1,3]},{"r":"aaaaaaaabbceedbeedddeeddd","s":[2,4,0,3,1]},{"r":"aaaaabaaaaddcccdddccddeec","s":[2,0,4,1,3]},{"r":"cccaabccaaecceaeeeedeeeed","s":[3,0,2,4,1]},{"r":"bbbcadbbccdbcceddceeddeee","s":[4,1,3,0,2]},{"r":"bbbaaccbbbcccddcccddceedd","s":[4,2,0,3,1]},{"r":"cabbbccbbbccbddcedddceedd","s":[1,3,0,4,2]},{"r":"bbaacbbbacbbcccdececeeeec","s":[3,1,4,0,2]},{"r":"daaabdaaabddcbbddddedddee","s":[1,4,2,0,3]},{"r":"aaaaaccaabecdddecddeeeeee","s":[2,4,1,3,0]}]},{"N":6,"tip":"やさしい","vars":[{"r":"dddaaadddbaacddddeccddeeffdfeeffffee","s":[5,3,0,2,4,1]},{"r":"bbaaaabbbbbcdbbbbcdbbcccddefffddddff","s":[3,1,5,0,2,4]},{"r":"bbaaadbbbccdbbcccdbbbdddeeedddeefddd","s":[4,1,3,5,0,2]},{"r":"bbacccbbcccdccccddeeeeddeeeffdeeffff","s":[2,0,3,5,1,4]},{"r":"bbaaaabbbaacbbbaaceedaacefffacffffac","s":[4,1,5,2,0,3]},{"r":"bbaacebdaccedddccedddceeddfceeddfeee","s":[3,0,4,1,5,2]},{"r":"bbbbbadbbbbaddbccadddcccdddeccdffeee","s":[5,2,4,0,3,1]},{"r":"aaaaaaaacccbacccdddddddddeddddeefffd","s":[0,5,2,4,1,3]},{"r":"aaaabbaaabbbccccbbccdfbecfffbeffffee","s":[1,4,0,2,5,3]},{"r":"bbccadbbbcddbbccddbbccddbeecddeeefff","s":[4,0,2,5,1,3]}]},{"N":6,"tip":"ふつう","vars":[{"r":"baaaccbbbcccbbbcccbdbcccddffeedddfff","s":[2,0,4,1,5,3]},{"r":"baaaaabfaaaafffcaaddffeeddfffedfffee","s":[4,0,3,1,5,2]},{"r":"cccaaaccbdaaccdddeccddeecffffecfffff","s":[4,2,0,3,5,1]},{"r":"cebbdacebbddceddddeedfddeeffdfeeffff","s":[5,2,0,4,1,3]},{"r":"aaabbbaaabbbaccdddacedddaaeeddeeeefd","s":[0,3,1,5,2,4]},{"r":"bbbccabbbcccedbdcceddddcedfddfeeffff","s":[5,1,4,2,0,3]},{"r":"aaabccaebbcceebdcceebdcceeedcceefffc","s":[0,2,5,3,1,4]},{"r":"cccbaacccbbbcdceeedddeeedfdeeefffffe","s":[5,3,0,2,4,1]},{"r":"aaaaabaaabbbaccebbccceedceeeedcfeeee","s":[0,4,2,5,3,1]},{"r":"aaaaaaabbaaabbbbacefbddcefffcceffffc","s":[4,1,5,3,0,2]}]},{"N":7,"tip":"ふつう","vars":[{"r":"dabbbbbddcbbbbddccebbddfcebbdffeebbfffeeeeffffege","s":[1,6,3,0,4,2,5]},{"r":"daabbbbddacbbbddacceeddddeeedddeeeeddeeeefddggggf","s":[1,5,3,0,4,6,2]},{"r":"cbbbdaaccbbddaccbddfaccbddfacbbfffecfbfffeffffgge","s":[5,2,0,3,6,1,4]},{"r":"ddaaaaaddacabbddccaaeddddeaedddeeeedddfeeeggffffe","s":[4,6,2,0,5,3,1]},{"r":"aabbbbfaabbbbfcaabbbfcaaeedfcgeeeefggggfffgggffff","s":[1,4,0,5,3,6,2]},{"r":"bbbaaddbbbecddbbeecddbbbeeddbfeeeddffeeeddfeeeegd","s":[3,1,4,6,2,0,5]},{"r":"ccabbbdcccbbddgccebddgceebddggeeeddgeeeddfgggdddd","s":[2,4,1,5,3,6,0]},{"r":"cabbbbbccddbbbcddbbeecdddeeecggddeeggggfgeggggggg","s":[1,5,0,3,6,4,2]},{"r":"ccaabbbccccbdbfcdddddfccddedffeeeedffeeeegfffeeeg","s":[2,4,1,3,5,0,6]},{"r":"abbbcccbbbbbccddddddcfffddeefffddeefffggeeffffgge","s":[0,2,6,3,5,1,4]}]},{"N":7,"tip":"すこし考える","vars":[{"r":"bbbbbbaccccbbbecccdbbecgcdddecggdfdeegfffdgggggff","s":[6,4,2,5,0,3,1]},{"r":"aabbbbbaaebbbbceebbbdceeedddeeeffggfefffggfffgggg","s":[1,3,0,5,2,4,6]},{"r":"aaaaddbaaaadbbaaccdbbaaaddddaeedggdeeeeggfeegggff","s":[0,5,2,4,1,6,3]},{"r":"aaaddccabbbdccabdddcceeddddceeeddgcfeeedgceeegggc","s":[1,3,6,4,2,0,5]},{"r":"bbaaaaabbbaaaaddaaacadddccccdddecccfeeegccffeegcc","s":[6,2,5,1,3,0,4]},{"r":"accbbbdaccbbddccebdddcceeedfeeeeeffeefffffeeegfff","s":[0,4,1,5,2,6,3]},{"r":"bbbbbaebbbbbeebcddbbeccdddeecfggeeeffggggeggggggg","s":[5,3,1,4,6,0,2]},{"r":"caaaabbccaaadbccceaddceeedddcceedddcceeeffccgggff","s":[1,6,0,4,2,5,3]},{"r":"ccccbbacccbbbaccccbaacccbbddeccdddgeefddggeefgggg","s":[6,3,1,5,0,2,4]},{"r":"bbbcccabbeccddbeeccddeeeddddefegggdeffffgdeefgggg","s":[6,1,3,5,0,2,4]}]},{"N":8,"tip":"すこし考える","vars":[{"r":"cbbbaaaacccbbbaaccccbdddceeeegddceeeegddfeeeegddfeeeggddfeeggghd","s":[5,3,1,7,2,0,4,6]},{"r":"bbaaaaaabbbaeaaaccbeedddhhbgeffdhgggefffhggggfffhggggfffhhggffff","s":[5,2,0,7,4,6,3,1]},{"r":"aaaaaabbcaccaaabcaccccddcccdddddcceeedddhhhheeffhhgheehfhhhhhhhh","s":[1,7,0,5,3,6,2,4]},{"r":"bbaaacccbffaacccfffcccecfddccceeffdcceeeffdeeeeeffhhheegffhheeee","s":[4,0,5,2,6,1,7,3]},{"r":"bbbbdccabbdddccceedccccceddcdccceddddgggeeffggggeeffgggghhhfgggg","s":[7,1,6,4,0,3,5,2]},{"r":"bbbccccabbbbcccebbbcceeedbbbfffedbbbffeedgggfhhedgggfhhedggghhhe","s":[7,1,3,0,6,4,2,5]},{"r":"bbbbaaddcbbbbaadcbffffddcefffffdcefgffffggggggffggggghhhggggghhh","s":[4,2,0,7,1,6,3,5]},{"r":"bbbbbaaacbbbbaddceeeaaddgeeeeddfgggeehffggggehfhggggghhhgggghhhh","s":[7,2,0,5,3,6,1,4]},{"r":"dddbbaaadddbbcccdddebbcgdfeeebbgffffeebgffhhheggfhhhhhgghhhhhggg","s":[5,3,6,0,4,1,7,2]},{"r":"aaafbbecaafffbecddffeeecfdffeeeefffeeeeegfffeeeeggfhhhhhgghhhhhh","s":[2,5,7,1,6,3,0,4]}]},{"N":8,"tip":"よく考える","vars":[{"r":"baaaccccbbbaaaacbbbaaaccbbbdaaefbbbddeefbbbgeeffhbbggeffhhhggggg","s":[2,0,6,3,5,7,4,1]},{"r":"aabbbbbbcccbbebbfcfeeeddfcfeeedgffffegggfhfffggghhhggggghhhhgggg","s":[0,7,1,6,4,2,5,3]},{"r":"cccbbbaaccbbbbdaccbbbdddccbdddeegcgdfffegcggffeeggggffhhggggfhhh","s":[6,2,0,3,7,4,1,5]},{"r":"ddacccbbdaaccccbdacceeffdddeefffddeeeeffddeeffffdgeeeeffggeehhff","s":[2,7,3,0,4,6,1,5]},{"r":"bbbbbaaabbbbbbacbbbbbcacddbbccccddecccccdeeeffccggehhfffgeehffff","s":[6,4,7,0,2,5,1,3]},{"r":"ccccaaaaccccaaabccddaaaacccdddaeccfdddeegcffdeeegcffeeeeghhffeee","s":[5,7,1,4,6,3,0,2]},{"r":"bbaaacccbbabccddbbbbccddbbbbcdddebbbddddefffggddfffhgggdfffhgggg","s":[4,1,5,7,0,2,6,3]},{"r":"ddddaaabccddaeabcddeeeeedddeeeeedffeehehdfffghehffggghhhffffgghh","s":[5,7,0,2,4,1,3,6]},{"r":"aaaaabbbaaaaabbbaaccbbbbaaccddbdeagdddddeggdddffeegggfffegggfffh","s":[1,5,2,4,0,6,3,7]},{"r":"bddddaaabdddddccdddeeeccdddeeeceddffeeeefdfeeeeeffffhegefffhhggg","s":[5,0,7,1,4,2,6,3]}]},{"N":9,"tip":"よく考える","vars":[{"r":"aaaaaaaccbaaaaaaccbaaaaaccfbdddaccffdddgeeeffddgggeeffdddggeiifggggggiihgggggiihh","s":[2,0,6,1,4,7,3,8,5]},{"r":"addbbbbbbdddddbcbbdddccccbbddddgebbefdddgeeeeffddgggeeffdggggeehhhggggiihgggggggi","s":[0,7,5,3,6,1,4,2,8]},{"r":"bbaaaaaaabbbbbaaaabbbdbaaacebdddcccceeeedccccgeffddcccgefhhiiccgggghhiiigghhhiiii","s":[6,2,8,4,1,3,0,5,7]},{"r":"aaddddddbaaadddddbccccdddbbeeeffddddefffffiiieeffffiigffffffigghhfhfhiiihhhhhhiii","s":[1,8,2,5,0,4,7,3,6]},{"r":"ccccbbddaccccbbbdfccebbbbdfccebbbddfeeegbbdffeeegdddffeegggddffhiiigffffhiiigffff","s":[8,5,1,6,2,7,4,0,3]},{"r":"dddbbbbaadddccbbbaddccbbbaadddfbiiiaddffiiiiegggfhhiiigghhhhiiighhhhhhiighhhhhiii","s":[7,5,2,0,8,3,1,4,6]},{"r":"bbbacccccbbbbccfccebeecffcceeeecfffdeeeefffffeeieifffgheiiiiggghiiiiiiighhiiiiiig","s":[3,1,4,8,2,5,7,0,6]},{"r":"ccbbbbbaacccbgbdddcccegggddceeeggggdfeeeeggggfhhhegggghhhhhgiiihhhhhiiiihhhhiiiii","s":[7,3,1,8,4,0,5,2,6]},{"r":"cacbbbbddcacbbbbddcccbbbbddcccbdddddcgddddeedgggdeeeefgggdeeeiigggdhhhiigggdhiiii","s":[1,3,0,4,6,8,2,5,7]},{"r":"aaaaaaaaabaaaaaaacbaaadccccbaggdcccebbgfffccegbgfffffegggfihffhggggihffhgggiihhhh","s":[2,0,7,4,8,6,1,5,3]}]},{"N":9,"tip":"1手先を読む","vars":[{"r":"aaaaaaaaaaaaaaaaabccaaedddbcceaeddddcceeeffdfcccceefdfcghhfffffigghhffffiiihhffff","s":[5,8,0,7,3,6,1,4,2]},{"r":"bbbbbaaaaebbbbadadecbbbcdadecccccdddeeggcccddeeggccccfeeeggcggfhiigggggfiiigggggf","s":[6,3,5,7,1,8,4,0,2]},{"r":"gbbbbbcaagbbcccccagbbbbcccegddddccceghhhffcceghhfffcccgghffccfcghhhfffffgihhhhhff","s":[7,2,6,4,8,5,0,3,1]},{"r":"dddbbcccaddbbcccccddbbceeecgdeeeeeeegeeeeehhhggggeefhhgggeeffhhggggihhhhgggiiihhh","s":[8,2,4,1,3,6,0,7,5]},{"r":"ddeeeacccbdeeeccfcbddeeccffddddeefffddggeffffdddggffffdddggffhhidddgfffhiiggggfhh","s":[5,0,6,2,4,7,3,8,1]},{"r":"cccccbbbacccccbbbbcdcddeeeecddddeeeecfdfdfeeegffffffeigggffheeigghfhhhhighhhhhhii","s":[8,5,0,2,6,3,1,4,7]},{"r":"ccaaaadddbcccaaaadcccaaaaadcccacaaddeeccccdddeeeegggffeeeggggggeeihhigggeeiiiiggg","s":[4,0,2,7,1,8,6,3,5]},{"r":"fddddbbcaffdddbcccffdfdccccffffdeeccffeeeeeccffffeeeccgffhhhhhcgihhhhhhhiihhhhhhh","s":[8,5,7,4,6,2,0,3,1]},{"r":"bbaaacccgbddcccccgddeeceeegddeeeegggddeefegigeeeffffigeeffhhfigeefffhhiiffffhhhii","s":[2,0,4,1,3,6,8,5,7]},{"r":"ddcabbbbbddcbbbbbbddcccffbedffffffbeffffhfbbeffhhhhbggfffhhhhgghhfhhhhighhhhhiiig","s":[3,5,2,0,8,1,7,4,6]}]},{"N":10,"tip":"大きな盤","vars":[{"r":"aabbbbccccabbbbbddccafbdddddceffddddddeeffffdggdeefffgggdddiffffggiiiiffhhggggiifhhggiiiiijhhhggiiii","s":[1,4,8,6,9,2,5,3,7,0]},{"r":"ddddbbbbcadddbbcccccddddbggcecddfddggeeeddffgggeeedfffghheheffhgghhhhefhhhhhhhhjihhhhhjhjjijjjjjjjjj","s":[9,3,7,1,8,2,4,6,0,5]},{"r":"dddaaabbbbdddaabbbbbdddacbbbffddddhfffffggddhheeffgdddheefffgdghhjjfffggghhhjjffighhhhjjffhhhjjjjfff","s":[3,8,4,1,7,9,2,5,0,6]},{"r":"aaabbddddcaabbbddddcabbbbfdccceebbffdcgcebbbfddcggeeifffgcggeeiffgggggeiifffffghiiiifffhhhjjiiiihhhh","s":[2,4,8,6,0,5,7,9,3,1]},{"r":"bbbbddccaabbbddddccabbbbdddccabbggddeeccbggdddecccbggdgdeecfbggggeeecfhjiigeieefhjiigiieeejjiiiiieee","s":[8,2,7,4,6,9,3,0,5,1]},{"r":"bbbbbaaaaacbbbbadaaaccbbbbddddcfbebbbdddcffeeebdddccfegeddddccffgedgddhcfgggggdihhhggggiiiggggggiiij","s":[6,3,1,8,5,2,4,0,7,9]},{"r":"bbbbccccadbbbcccccddeeeeecdcddeeecccddddfeeeeeddddffeeeeddddfffegggddjhffegigjjjhffffiijjjfffffijjjj","s":[8,2,5,7,3,1,4,0,6,9]},{"r":"cceabbbbbbccebbggbbbceeeggggbbcceeggfffdeeeegggfffeieeegggffiieheegggfieehhhgggfieiihhhjjfiiiijjjjjj","s":[3,7,0,9,1,8,6,4,2,5]},{"r":"dbbbcccaaadbbbccceeadbccccceeeddcficceeeffffiicceefiifficjegffiiiiijegfffiihjjejfffiijjjjjiiiiijjjjj","s":[7,2,4,1,8,0,9,5,3,6]},{"r":"dddddaaabbddddddbbbbedddddbbbcedddddffbbefffffffbbffffgfhhhhffifggggghjfiggggghhjfiigiggghjjiiiigghh","s":[5,7,9,4,0,2,6,8,3,1]}]},{"N":10,"tip":"じっくり考える","vars":[{"r":"cccbbbbbaacccbfbebddcccbffedddcgggffeeedgggggffeeeiggffffeheiigiiffeheiiiiihhhheiiiihhiheejiiiiiihhe","s":[8,5,1,9,7,4,2,6,3,0]},{"r":"eeeaaaaaaaeaaaaaaabbeeaaddcccceeeeddffcfeeeefdfccfeeheffffffehhefgiffiehhjjiiiiiehhjiijjjihhjjjjjiii","s":[3,8,6,4,0,7,5,1,9,2]},{"r":"bbaaaccceebbadaacceebbddaccceebbddfccceeddddffeeeeddddffffeeddidffffhgddidfffhhgididdfhhhhiiiiiiihjj","s":[3,1,5,2,6,4,9,7,0,8]},{"r":"bbcccccaaabbbceecccabbbbeecccdbbeeeggcfdheeeegggffheeieeggffheiieggggfhhiiiigggfjhhhiigggfjiiiiigggg","s":[7,2,6,9,3,8,5,1,4,0]},{"r":"accccfbbbbaceefffffbcceeeffbbbeceeefgbddeeefffggggeefffgggggeeehfgggggeeehiigggiheehiiiigihhhhijiiii","s":[0,9,1,8,2,4,6,3,7,5]},{"r":"aabbbbbbbbabbbbcbbbbaaaaccbbbbeeaccccbhdfeecccchhdfecccchhddeeejhhhhggejjjhhjiiieejjjhjiiieejjjjjjii","s":[1,6,4,9,2,0,8,5,7,3]},{"r":"ecccaaaaabececcaaabbeeeecffaddeeeeeffaadeeeeffggggeheffgggggehehfghggghhhhhhhgggiihjhhhgggjjjjhhhggg","s":[6,8,4,9,1,3,7,5,0,2]},{"r":"cccccccaabccccccccabceeeccddddccceeedfddeceeeeefdfeeeeeeffdfghhhhehfffjjhjhhhfffjjhjhihiffjjjjjiiiii","s":[7,9,4,8,3,6,0,2,5,1]},{"r":"bbaaaaaaaabaabbacaaabbabbccacabbbbdccccebbbgdddceeggggdffeeeggiiiifeeeggiihhffffgiiiiiiffijiiiiiiiii","s":[7,3,8,4,9,6,1,5,2,0]},{"r":"eeccccaadbeeeecccadbeecccccaddeeeecccaddeeecccaaadfheccgadddhhehhgggddhhehggjgjjhhhhiijjjjhhhhhiijjj","s":[6,9,3,8,2,0,5,1,4,7]}]},{"N":10,"tip":"とても手ごわい","vars":[{"r":"cccaaabbbbcccccabbbbcccccbbeddcccceebeddgcgeeebeeegcgfeeeeehgggffeehehggiffhhhehgiifhhhhhhjiiihhhhhh","s":[5,8,4,9,7,3,1,6,2,0]},{"r":"aaabbbbbddaabbbebdddgcbeeebbbdgcceeeeeddgggegeefffgggggheeefghhhhhhhhjhhhihihjjjhiiihihhjjiiiiiijjjj","s":[2,4,1,8,5,9,0,6,3,7]},{"r":"aaaaaaadddaabbaaccddaaeecccccdeeeeeccjjdgggeefcjjjggggefcjjjggggghhhhjghgghhhjhjghhhhiijhjghhhiijjjj","s":[0,2,7,9,3,5,1,4,6,8]},{"r":"bbbbbaaaadbbbbeedaddbbbbecdaddbbbbecddddgiibedddfhggieedddfhggieedddhhgiieiiddihggieiiiiihjgiiiiiiih","s":[6,3,5,7,4,8,1,9,2,0]},{"r":"aaaaccccbbaccccchccbaaaecchcccdeaechhhcceeeeeehhhceeeefffhhceefffhhhggeffffhhhhgeefiihhgggeiiijjhggg","s":[1,9,7,0,2,4,8,6,3,5]},{"r":"bbbbbccaaebbddbccccebdddbceeeedddddeeeeeggddffehhhggddfffhhhgggdgffjhjggddgffjhjiggggffjjjigggggjjjj","s":[7,1,5,3,6,4,2,8,0,9]},{"r":"caaacbbbbbcacccbbeeecccccbeeeeccddcbbeeecccffbbeeecccffffegejccffggggejhfffggggejhhfggggigjjhfgggggg","s":[3,6,4,2,9,5,7,1,8,0]},{"r":"ddddbbbbacdedddbcbccdeeddccbccddeeecccccfdefeeccccfdfffeccccfffgfeghhcffigggghhhffijjjjjhjffjjjjjjjj","s":[8,5,9,1,4,0,3,7,2,6]},{"r":"cccdaaabbbcccddddbebccddddddeechhdddfffecchhhdfeeehhhfffffeehhffffeeeghhhhffffegiiihhiffggjiiiiiiggg","s":[4,7,1,3,8,6,9,2,5,0]},{"r":"bbbbdddccabdbbdddeccbddddfdeccbbbddfeeecbbddfffeeebbdhfiffffbbhhhigfffbbhiiigffgbhhhhiggggjjhhiiiggg","s":[9,0,8,3,7,4,6,2,5,1]}]},{"N":10,"tip":"何手も先を読む","vars":[{"r":"eeebbdddadccebbbbdadceefbbddddeeffffdggdeeffgggggdeefffggdddeeeeffggggehhhffgiiiehhffgggiijjjffffgii","s":[8,5,0,6,1,4,7,3,9,2]},{"r":"ddddbbbbaaddbdbcbbbbdbbbbccbcbdddbddcbcbeeddddcbcceeffddcccceefhggcgcceefhhgggggeihhhhhhjgeiihhhhjjj","s":[9,6,8,4,0,2,5,3,1,7]},{"r":"bbbbaaaaaacffbbbdaaacffffdddaeccfdddeeeefffffddegefhfhhhdegefhfhhjjgggfhhhhjjjgifffhjjjjgiffhhhhjjjj","s":[5,3,0,4,7,2,8,1,9,6]},{"r":"ebeedddaacebeeeedacceeeedddgcceeeddddggceeffdjdgggfeefjjdgjgffffjjjjjgffhjjjjiigfhhhjiiigghhjjjjjiii","s":[7,1,8,5,0,3,9,2,6,4]},{"r":"ddddddaabbdddggddaabddggggcaceddddggcccehhggggeeeehfgeeeeejehfggggjjjehhhgggjeeehihiigjjeeiiiijjjeee","s":[7,9,6,2,8,1,4,0,3,5]},{"r":"bbbbbaacccbbbdbbacceddddbiiiceddgbbbbicefdggbbiieefdggbbbiiidddggiiihhdgdgiiihhhggdgihhhjhggggiijjjh","s":[5,2,8,1,9,0,3,7,4,6]},{"r":"gggggbbbaacccggbdbddcccggdddddeegggghdddefgggghhdhjffffgghhhjffggghhhhjffffhhihhjfiiiihiihjjjjjiiiih","s":[9,5,1,7,0,2,4,6,8,3]},{"r":"ccbbbbbdaaccbbbbddddccbddbbbbdccccddddddciccdeeddfcigcgggddfcigggggdffiiihhfgddfijiiffgggfjjifffffff","s":[8,3,1,7,5,9,6,4,2,0]},{"r":"bcccccccaabbbbbbcccaebgdddfccaeegidfffccgegiffffcfgegiifffffgggiifhhhhiiiifffffhiiiihhhhfhjjihhhhhhh","s":[8,5,7,4,1,6,2,9,3,0]},{"r":"ffaaabbbbbffffaabbbbcffaabbbbbccffffbbddccfffbbeedcccfffbdddccchffbbgdccchhggggdiicjhhhggdiijjhhggdd","s":[2,6,0,9,7,5,8,4,1,3]}]},{"N":10,"tip":"さいごの難問","vars":[{"r":"aaadccccbbadaddcggbbaddddcggggaadeegghggffddeeehgjfddddehhgjddiiihhggjjjjiiihgijjjjijiiiijjjjjjjjjjj","s":[1,9,5,2,4,0,8,6,3,7]},{"r":"cccaaccbbbdccaccccbbdccccdcccbdccdddebbbdccddeefbbdddddffffbdhggddffffhhhgddffhhjjhhhffhhijjhhhhhhii","s":[4,8,6,3,5,7,2,0,9,1]},{"r":"bbbbbfaacdbbeeffaccdbeeeffaccdbeeegfffcdbeeeggffcieegegffiiieeggggffhigggjhghhhigggjhhhhiiggjjjjiiii","s":[6,0,7,9,1,5,2,4,8,3]},{"r":"bccccfffaabbcdcccffaddcdccfffadddddeegffddhiiegggfddhiiegggfhhhiiggjgghhhhiijjjghihhiijggghiiiijjjjj","s":[8,0,4,2,5,9,6,3,1,7]},{"r":"baaaaccdddbbaeaacdcdeeaeeacccdieeecccdddieeeccffffiieefccccfgiiiffffffgiiffjjfjhggifiijfjhiiiiiijjjh","s":[3,1,6,8,2,4,0,9,5,7]},{"r":"aaaaaaaabbaccccaaaabaaaccccccbfaacddccddfaacedddddffaceeddddhffceeigddhfccieiggjhffiiiijjjhhfiiijjjj","s":[2,9,5,8,4,1,7,0,3,6]},{"r":"aaaaabbbbbaddddddddbaaaccddbbbeaaaccddddeeaccffdddiaaaccffdfijjjgghfdfijjjghhfdfijjjgjjfffiiijjjjjjf","s":[2,9,3,8,1,7,4,6,0,5]},{"r":"aaaaaabbbbacacaaddbbacacaaddbbacccdddeegaacfeeeeegcacffeeeegcccffefffgcchifffffgchhififfgghhhiiijjjj","s":[0,8,1,4,6,3,9,2,5,7]},{"r":"cccccbaaaacecccbbbbaeeecccddddeeeeecjjjdeeffcchjjjeeffffhhjjiegghffhhjieghhhhhjjieehihihhjiiiiiiiijj","s":[7,5,3,9,1,4,2,6,0,8]},{"r":"bbbbbbbaaaeebeebbcaaebbeedbcccebeeeddddceeegeeeeddgggggfejddghhgjffjjdgghhjjjjiiggggggjjjigggjjjjiii","s":[7,2,8,6,1,5,0,3,9,4]}]}];
 // v01 の10問の区画（v01 の途中の盤を、同じ問題へつなぐため）
 var V01R = ["aabbbaacbbaccbdaadddaaedd","aacccabbccabcccddeecdeeee","dddaaadddbaacddddeccddeeffdfeeffffee","baaaccbbbcccbbbcccbdbcccddffeedddfff","dabbbbbddcbbbbddccebbddfcebbdffeebbfffeeeeffffege","bbbbbbaccccbbbecccdbbecgcdddecggdfdeegfffdgggggff","bbbaaaaaccbbbaaaccbcaaeeccccdeeecccceeeefffeeeeefffggegehfffggge","cadddbbbccddbbbbcccdbggbcddddfgbceedffgbeehdffgbehhffgggehhhfffg","aaaaaaaccbaaaaaaccbaaaaaccfbdddaccffdddgeeeffddgggeeffdddggeiifggggggiihgggggiihh","aaaaaaaaaaaaaaaaabccaaedddbcceaeddddcceeeffdfcccceefdfcghhfffffigghhffffiiihhffff"];
 // 今の問題は PUZ[k].v（0〜4）。reg・sol・units・att は use() が今の問題の物に差し替える
@@ -420,7 +478,7 @@ function pick(p){
 function load(p){
   var s=peek(p);
   if (going(s)){ use(p, varOf(p,s.r)); return s; }
-  use(p, pick(p)); return fresh(p);
+  kariDel(p); use(p, pick(p)); return fresh(p);
 }
 function save(){
   if (!st) return;
@@ -483,8 +541,11 @@ var board=$('board'), cells=[];
 // 盤の大きさ：横幅だけでなく高さも見て、盤と下のボタンが いつも画面に入るようにする。--cs は本当のマスの大きさ
 function fitBoard(){
   if (!PUZ[cur]) return; var N=PUZ[cur].N, par=board.parentNode, w=par.clientWidth; if (!w) return;
-  var top=board.getBoundingClientRect().top+(window.scrollY||0), tl=document.querySelector('.tools'), th=tl?tl.offsetHeight+12:0;
-  var side=Math.floor(Math.max(140, Math.min(w, 500, window.innerHeight-top-th-8)));
+  // v07：ボタンが 5つに なっても 盤を 小さくしない。1段に 並べた時の 盤を ものさしに、2段 → 2段＋決まりの札を つめる → 1段 の 順で、盤が 同じ大きさで ひとことまで 見える 形を 選ぶ
+  var tl=document.querySelector('.tools'), ru=document.querySelector('.rules'), IH=window.innerHeight, top, th;
+  var katachi=function(ichi, tsume){ tl.className='tools'+(ichi?' ichi':''); ru.className='rules'+(tsume?' tsume':''); top=board.getBoundingClientRect().top+(window.scrollY||0); th=tl.offsetHeight+12; return Math.floor(Math.max(140, Math.min(w, 500, IH-top-th-8))); };
+  var base=katachi(true,false), side=katachi(false,false), mieru=function(){ return side>=base && top+side+th+50<=IH; };
+  if (!mieru()){ side=katachi(false,true); if (!mieru()) side=katachi(true,false); }
   board.style.width=side+'px'; board.style.height=side+'px'; board.style.setProperty('--cs', ((side-6)/N)+'px');
 }
 function build(){
@@ -525,7 +586,7 @@ function draw(pop){
   }
   $('lvname').textContent=(p.ul?'★ ':'')+p.name+'（'+p.size+'）その'+(p.v+1);
   $('info').textContent='ねこ '+cats+' / '+N+' 匹';
-  showTime();
+  showTime(); kariDraw();
 }
 function showTime(){ $('time').textContent=fmt(st.t); }
 function say(text, kind){ var m=$('msg'); m.textContent=text||''; m.className=kind||''; }
@@ -577,18 +638,21 @@ function after(pop){
   for (var r=0;r<N;r++) if (st.m[r*N+p.sol[r]]!==2) return;
   var cats=st.m.filter(function(v){ return v===2; }).length; if (cats!==N) return;
   st.done=true; save(); setCleared(cur); setBest(cur, st.t); stopTimer(); draw();
+  var mae=maeGet(), rt=st.t+mae.t, rh=st.h+mae.h, sent=rankClear(cur, rt, rh); maeDel(); kariDel(p); kariDraw();
+  var rs = mae.t||mae.h ? '\n順位表の時間は '+fmtJ(rt)+(rh?'・ヒント'+rh+'回':'')+'（はじめから の前も足すよ）' : '';
   var hs = st.h ? '（ヒント '+st.h+'回）' : '（ヒントなし！）';
   say('クリア！ かかった時間 '+fmtJ(st.t)+hs, 'ok');
   if (cur<PUZ.length-1){
     jingle(false);
     var nx=PUZ[cur+1];
-    ask(p.name+' クリア！', 'かかった時間 '+fmtJ(st.t)+hs+'\n次は '+nx.name+'（'+nx.size+'・'+nx.tip+'）です。',
+    ask(p.name+' クリア！', 'かかった時間 '+fmtJ(st.t)+hs+rs+'\n次は '+nx.name+'（'+nx.size+'・'+nx.tip+'）です。',
       '次のレベルへ', function(){ start(cur+1); }, 'タイトルへ', showTitle, true);
   } else {
     jingle(true);
     var total=0; PUZ.forEach(function(q,k){ total+=best(k); });
-    ask('🏆 '+PUZ.length+'レベル クリア！', 'さいごの'+p.size+'を '+fmtJ(st.t)+' で解きました。\nいちばん速い時間を合わせて '+fmtJ(total)+'。おみごと！', 'LINEで知らせる', function(){ share(total); }, 'タイトルへ', showTitle, true);
+    ask('🏆 '+PUZ.length+'レベル クリア！', 'さいごの'+p.size+'を '+fmtJ(st.t)+' で解きました。'+rs+'\nいちばん速い時間を合わせて '+fmtJ(total)+'。おみごと！', 'LINEで知らせる', function(){ share(total); }, 'タイトルへ', showTitle, true);
   }
+  rankLine(cur, sent);
 }
 function uname(u){ return u.t==='row' ? '上から'+(u.k+1)+'行目' : u.t==='col' ? '左から'+(u.k+1)+'列目' : CNAME[u.k]+'の区画'; }
 
@@ -627,9 +691,30 @@ $('undo').addEventListener('click', function(){
   st.m=h.split('').map(Number); hintCells=[]; say(''); draw(); save(); blip(360,0.06,0.08);
 });
 $('reset').addEventListener('click', function(){
-  ask('はじめから', 'この問題の ねこ と × と時間を、全部消します。よいですか？\n（問題は今のまま。開いたレベルも、そのままです）', '消してやり直す', function(){
-    st=fresh(PUZ[cur]); hintCells=[]; say(''); draw(); save(); startTimer();
+  ask('はじめから', 'この問題の ねこ と × と時間を、全部消します。よいですか？\n（問題は今のまま。開いたレベルも、そのままです。順位表の時間とヒントは、前の分から足します）', '消してやり直す', function(){
+    maeAdd(st.t, st.h); kariDel(PUZ[cur]); st=fresh(PUZ[cur]); hintCells=[]; say(''); draw(); save(); startTimer();
   });
+});
+
+// ===== v07：仮セーブ（鍵 kari。レベルごとに 1つ、どの問題の盤か＝r も 持つ。盤だけを 覚え、時間とヒントは 戻さない） =====
+function kariGet(){ var p=PUZ[cur], a=jget('kari',{})[p.id]; return a && a.r===p.vars[p.v].r && typeof a.m==='string' && a.m.length===p.N*p.N && /^[012]+$/.test(a.m) ? a.m : ''; }
+function kariDel(p){ var o=jget('kari',{}); if (o[p.id]){ delete o[p.id]; jset('kari', o); } }
+function kariPut(){ var p=PUZ[cur], o=jget('kari',{}); o[p.id]={r:p.vars[p.v].r, m:st.m.join('')}; jset('kari', o); kariDraw(); blip(560,0.09,0.1); kariSay('📌 ここを おぼえたよ。行きづまったら「もどる」で、ここまで戻れるよ'); }
+// ひとことの 場所が 画面の下に かくれる時（横向き・低い画面）は、上に 浮かせて 4秒 見せる
+var ukiT=0;
+function kariSay(t){ say(t, 'hi'); var m=$('msg'); clearTimeout(ukiT); if (m.getBoundingClientRect().bottom>window.innerHeight){ m.className='hi uki'; ukiT=setTimeout(function(){ if (m.className==='hi uki') m.className='hi'; }, 4000); } }
+function kariDraw(){ $('kback').disabled=!st || st.done || !kariGet(); }
+$('ksave').addEventListener('click', function(){
+  if (!st || st.done) return;
+  var a=kariGet(); if (!a){ kariPut(); return; }
+  if (a===st.m.join('')){ kariSay('📌 この盤は もう おぼえてあるよ'); return; }
+  ask('仮セーブ', '前の仮セーブは消えます。\n今の盤で おぼえ直しますか？', 'おぼえ直す', kariPut, 'やめる');
+});
+$('kback').addEventListener('click', function(){
+  if (!st || st.done) return; var a=kariGet(); if (!a) return;
+  if (a===st.m.join('')){ kariSay('📌 いまの盤は、仮セーブした時と 同じだよ'); return; }
+  pushHist(); st.m=a.split('').map(Number); hintCells=[]; draw(); save(); blip(360,0.09,0.1);
+  kariSay('📌 仮セーブの所に もどったよ。まちがえて押した時は「1手もどす」');
 });
 
 // ===== LINE で送る =====
@@ -642,11 +727,145 @@ function share(total){
 var onYes=null, onNo=null;
 function ask(h, p, yes, fn, no, fnNo, cat){
   $('dart').innerHTML = cat ? '<svg viewBox="0 0 100 100"><use href="#cat"/></svg>' : '';
-  $('dh').textContent=h; $('dp').textContent=p; $('dyes').textContent=yes; $('dno').textContent=no||'やめる'; onYes=fn; onNo=fnNo||null; askAt=Date.now(); $('ov').className='ov show';
+  $('dh').textContent=h; $('dp').textContent=p; $('dyes').textContent=yes; $('dno').textContent=no||'やめる'; onYes=fn; onNo=fnNo||null; askAt=Date.now(); $('ov').className='ov show'; drkNo++; $('drk').textContent='';
 }
 var askAt=0;
 $('dno').addEventListener('click', function(){ if (Date.now()-askAt<400) return; $('ov').className='ov'; if(onNo) onNo(); });
 $('dyes').addEventListener('click', function(){ if (Date.now()-askAt<400) return; $('ov').className='ov'; if(onYes) onYes(); });
+
+// ===== v07：みんなの順位（ゲームランキング台帳。ほかのゲーム・ランキング広場と 同じ所） =====
+// 点＝10000000 − ヒントの回数×100000 − 秒。送るのは 自分で「のせる」を 押した人だけ・公開のページで 開いた時だけ。
+// 「はじめから」の 前の 時間とヒントは、問題ごとに 鍵 mae へ 足しておき、クリアの時に 合わせる（答えを 覚えてから 押し直しても 速くならない）
+var RANK_API='https://script.google.com/macros/s/AKfycbz3yJMoui8-HX0iec4dLgW-Wk2nwBxa8t86CmGiuU9-PqqjG8PVb6emUodSweBZfID0Mw/exec';
+var PUB=location.hostname==='helmetto2-prog.github.io', RMAX=10000000;
+function gname(k){ return 'ねこ置きパズル Lv.'+(k+1); }
+function enc(t, h){ return RMAX - Math.min(90,h)*100000 - Math.max(1,Math.min(99999,t)); }
+// 時間に もどせない 数（数でない・10000000以上・秒が0）は null
+function dec(s){ if (s===null || s===true || s===false || String(s).trim()==='') return null; s=Number(s); if (!isFinite(s) || Math.floor(s)!==s || s>=RMAX) return null; var x=RMAX-s, t=x%100000; return t ? {t:t, h:Math.floor(x/100000), s:s} : null; }
+function xtra(d){ return fmtJ(d.t)+(d.h?'・ヒント'+d.h+'回':''); }
+function jget(k, d){ if (MEM[k]) return MEM[k]; try{ var v=JSON.parse(localStorage.getItem(KEY+k)); if (v && typeof v==='object' && !Array.isArray(v)) return v; }catch(e){} return d; }
+function jset(k, v){ try{ localStorage.setItem(KEY+k, JSON.stringify(v)); MEM[k]=null; }catch(e){ MEM[k]=v; } }
+// ---- はじめから の前の分 ----
+function maeKey(){ return PUZ[cur].id+'-'+PUZ[cur].v; }
+function maeGet(){ var a=jget('mae',{})[maeKey()]; return a && a[0]>=0 && a[1]>=0 ? {t:+a[0], h:+a[1]} : {t:0, h:0}; }
+function maeAdd(t, h){ if (!t && !h) return; var o=jget('mae',{}), a=maeGet(); o[maeKey()]=[a.t+t, a.h+h]; jset('mae', o); }
+function maeDel(){ var o=jget('mae',{}); if (o[maeKey()]){ delete o[maeKey()]; jset('mae', o); } }
+// ---- 手元の記録：on＝のせている名前（'' は のせない）・last＝前に 使った名前・rec＝レベルごとの {b:自分の いちばん・s:のせた点・r:その時の順位}・q＝まだ 送れていない物 ----
+function rget(){ var o=jget('rk',{}); if (typeof o.on!=='string') o.on=''; if (typeof o.last!=='string') o.last=''; if (!o.rec || typeof o.rec!=='object') o.rec={}; if (!Array.isArray(o.q)) o.q=[]; o.q=o.q.filter(function(e){ return e && e.k>=0 && e.k<PUZ.length && e.n && dec(e.s); }); return o; }
+function rset(o){ jset('rk', o); }
+function recOf(o, k){ var id=PUZ[k].id; return o.rec[id] || (o.rec[id]={b:0, s:0, r:0}); }
+function enqueue(o, k, s){ o.q=o.q.filter(function(e){ return !(e.k===k && e.n===o.on); }); o.q.unshift({k:k, n:o.on, s:s, f:0}); }
+// クリアの時：自分の いちばんを 残す。のせている人は、のせた点を こえた時だけ 送る物に 入れる
+function rankClear(k, t, h){ var o=rget(), r=recOf(o,k), s=enc(t,h); if (s>r.b) r.b=s; var need=!!o.on && PUB && s>r.s; if (need) enqueue(o,k,s); rset(o); return need; }
+// ---- 台帳と 話す（12秒で 切る） ----
+function net(url, opt){
+  return new Promise(function(ok, ng){
+    var ac=window.AbortController?new AbortController():null, t=setTimeout(function(){ ng(new Error('time')); try{ if(ac) ac.abort(); }catch(e){} }, 12000);
+    opt=opt||{}; if (ac) opt.signal=ac.signal;
+    try{ fetch(url, opt).then(function(r){ return r.json(); }).then(function(d){ clearTimeout(t); ok(d); }, function(e){ clearTimeout(t); ng(e); }); }catch(e){ clearTimeout(t); ng(e); }
+  });
+}
+function rows(top){ return (Array.isArray(top)?top:[]).map(function(x){ var d=x && dec(x.score); return d ? {n:String(x.name===undefined||x.name===null?'':x.name), d:d} : null; }).filter(Boolean).sort(function(a,b){ return b.d.s-a.d.s; }); }
+// こわれた点の行に 場所を 取られないよう 多めに 取り、ふるってから 10位まで 出す。多めが だめと言われたら 10 で 取り直す
+function getAll(n){ return allN(n).catch(function(e){ if (n>10 && e.message==='bad') return allN(10); throw e; }); }
+function getTop(k){ return topN(k,30).catch(function(e){ if (e.message==='bad') return topN(k,10); throw e; }); }
+function allN(n){ return net(RANK_API+'?action=all&n='+n).then(function(d){ if (!d || !d.ok || !Array.isArray(d.games)) throw new Error('bad'); var m=PUZ.map(function(){ return []; }); d.games.forEach(function(g){ for (var k=0;k<PUZ.length;k++) if (g && g.game===gname(k)) m[k]=rows(g.top); }); return m; }); }
+function topN(k, n){ return net(RANK_API+'?action=top&game='+encodeURIComponent(gname(k))+'&n='+n).then(function(d){ if (!d || !d.ok || !Array.isArray(d.top)) throw new Error('bad'); return rows(d.top); }); }
+// 送れていない物を 1つずつ 送る。電波が 無い時は 残して 止める。台帳が 断った物は 5回で あきらめる
+var FL=null;
+function flush(){
+  if (!PUB) return Promise.resolve();
+  if (FL) return FL.then(flush);
+  var tried={};
+  function next(){
+    var o=rget(), e=null; for (var i=0;i<o.q.length;i++) if (!tried[o.q[i].k+'|'+o.q[i].n+'|'+o.q[i].s]){ e=o.q[i]; break; }
+    if (!e) return Promise.resolve(); tried[e.k+'|'+e.n+'|'+e.s]=1;
+    var b=new URLSearchParams(); b.append('action','submit'); b.append('game',gname(e.k)); b.append('name',e.n); b.append('score',String(e.s)); b.append('extra',xtra(dec(e.s)));
+    return net(RANK_API, {method:'POST', body:b}).then(function(d){
+      var p=rget(), same=function(x){ return x.k===e.k && x.n===e.n && x.s===e.s; };
+      if (d && d.ok){ rkAt=0; p.q=p.q.filter(function(x){ return !same(x); }); if (p.on===e.n || (!p.on && p.last===e.n)){ var r=recOf(p,e.k); if (e.s>=r.s){ r.s=e.s; r.r=+d.rank||0; } } }
+      else { p.q.forEach(function(x){ if (same(x)) x.f=(x.f||0)+1; }); p.q=p.q.filter(function(x){ return !(same(x) && x.f>=5); }); }
+      rset(p); return next();
+    });
+  }
+  var job=next().catch(function(){}).then(function(){ FL=null; }); FL=job; return job;
+}
+function place(list, name){ for (var i=0;i<list.length;i++) if (list[i].n===name) return i+1; return 0; }
+function el(tag, cls, text){ var e=document.createElement(tag); if (cls) e.className=cls; if (text!==undefined) e.textContent=text; return e; }
+function btn(text, cls, fn){ var b=el('button', cls, text), at=Date.now(); b.addEventListener('click', function(){ if (Date.now()-at<400) return; fn(b); }); return b; }
+// ---- クリアの窓の 順位の行 ----
+var drkNo=0;
+function rankLine(k, fresh_){
+  var box=$('drk'), no=++drkNo, live=function(){ return no===drkNo && $('ov').className!=='ov'; }, put=function(t){ if (live()) box.textContent=t; };
+  box.textContent='';
+  if (!PUB){ box.textContent='🏆 公開のページで遊ぶと、順位表に のせられるよ'; return; }
+  var o=rget();
+  if (!o.on){ box.appendChild(btn('🏆 順位表にのせる','',function(){ nmOpen(function(){ sendMine(k); rankLine(k, true); }); })); return; }
+  put(fresh_ ? '🏆 順位表に のせているよ…' : '🏆 順位表を 見ているよ…');
+  flush().then(function(){
+    var p=rget(); if (p.q.some(function(e){ return e.k===k && e.n===p.on; })){ put('🏆 電波が とどかないみたい。次に開いた時か、次のクリアで のせるね'); return; }
+    return getTop(k).then(function(l){
+      var me=place(l,p.on), r=recOf(p,k), first=l[0];
+      put('🏆 順位表 '+(me?me+'位':r.r>10?r.r+'位':'10位より下')+(me===1?'！ いちばん上だよ':first?'（1位は '+first.n+' '+xtra(first.d)+'）':''));
+    }, function(){ var r=recOf(p,k); put(fresh_ && r.r ? '🏆 順位表 '+r.r+'位' : '🏆 いまは 順位表が 読めないみたい'); });
+  });
+}
+function sendMine(k){ var o=rget(), r=recOf(o,k); if (o.on && r.b>r.s){ enqueue(o,k,r.b); rset(o); } }
+// ---- 名前の窓 ----
+var nmDone=null, nmNo=0, nmOkd='';
+function cleanName(s){ return String(s).replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g,'').trim(); }
+function nmOpen(fn){ var o=rget(), v=o.on||''; if (!v){ try{ v=localStorage.getItem('zunda_rank_name')||''; }catch(e){} } nmDone=fn; nmNo++; nmOkd=''; $('nin').value=Array.from(cleanName(v)).slice(0,12).join(''); $('nin').disabled=false; $('nmsg').textContent=''; $('nok').textContent='のせる'; $('nok').disabled=false; $('nno').textContent='やめる'; $('nm').className='ov show'; nmAt=Date.now(); }
+var nmAt=0;
+function nmClose(){ nmNo++; $('nm').className='ov'; $('nin').blur(); }
+$('nno').addEventListener('click', function(){ if (Date.now()-nmAt<400) return; if (nmOkd){ nmOkd=''; $('nmsg').textContent=''; $('nok').textContent='のせる'; $('nno').textContent='やめる'; $('nin').focus(); return; } nmClose(); });
+$('nin').addEventListener('input', function(){ if (nmOkd){ nmOkd=''; $('nok').textContent='のせる'; $('nno').textContent='やめる'; } $('nmsg').textContent=''; });
+$('nin').addEventListener('keydown', function(e){ if (e.key==='Enter' && !e.isComposing && e.keyCode!==229){ e.preventDefault(); if (!$('nok').disabled) nmGo(); } });
+$('nok').addEventListener('click', function(){ if (Date.now()-nmAt<400) return; nmGo(); });
+function nmGo(){
+  var n=cleanName($('nin').value), say2=function(t){ $('nmsg').textContent=t; }, o=rget(), no=nmNo;
+  if (!n.replace(/[\u200d\ufe0e\ufe0f\u3164\u115f\u1160\u2800\s]/g,'')){ say2('名前を 入れてね'); return; }
+  if (Array.from(n).length>12){ say2('名前は 12文字までだよ（いま '+Array.from(n).length+'文字）'); return; }
+  if (/^[=+\-@']/.test(n)){ say2('名前の はじめに = + - @ \' は 使えないよ'); return; }
+  if (!PUB){ say2('公開のページで遊ぶと、のせられるよ'); return; }
+  var use=function(){ var p=rget(); if (p.last && p.last!==n) p.rec={}; p.q=p.q.filter(function(e){ return e.n===n; });          // まだ 送れていない 前の名前の分は 送らない（名前を まちがえた時に 後から 載らない）
+    p.on=p.last=n; rset(p); try{ localStorage.setItem('zunda_rank_name', n); }catch(e){} var f=nmDone; nmClose(); if (f) f(); };
+  if (n===o.last || n===nmOkd){ use(); return; }
+  $('nok').disabled=true; $('nin').disabled=true; say2('同じ名前が いないか 見ているよ…');
+  var back=function(){ $('nok').disabled=false; $('nin').disabled=false; };
+  getAll(100).then(function(m){ if (no!==nmNo) return; back(); if (!m.some(function(l){ return place(l,n)>0; })){ use(); return; } nmOkd=n; $('nok').textContent='そのまま のせる'; $('nno').textContent='名前を変える'; nmAt=Date.now(); say2('この名前はもう使われているよ。\n自分なら そのまま、ちがうなら 名前を変えてね。'); }, function(){ if (no!==nmNo) return; back(); use(); });
+}
+// ---- 順位の画面（rkLv＝-1 は 15レベルの一覧） ----
+var rkLv=-1, rkNo=0, rkData=null, rkAt=0;
+function rkOpen(){ rkLv=-1; $('rk').className='show'; $('rk').scrollTop=0; rkLoad(false); }
+function rkClose(){ rkNo++; $('rk').className=''; titleDraw(); }
+function rkLoad(force){
+  rkFoot(); if (!force && rkData && Date.now()-rkAt<60000){ rkDraw(); return; }
+  var no=++rkNo; rkHead(); var b=$('rkbody'); b.textContent=''; b.appendChild(el('div','rkmsg','よみこみ中…'));
+  flush().then(function(){ return getAll(30); }).then(function(m){ if (no!==rkNo) return; rkData=m; rkAt=Date.now(); rkDraw(); rkFoot(); }, function(){ if (no!==rkNo) return; rkData=null; b.textContent=''; var d=el('div','rkmsg','いまは 順位表が 読めないみたい。'); d.appendChild(el('br')); d.appendChild(btn('もう一度','',function(){ rkLoad(true); })); b.appendChild(d); });
+}
+function rkHead(){ $('rkh').textContent = rkLv<0 ? '🏆 みんなの順位' : '🏆 '+PUZ[rkLv].name+'（'+PUZ[rkLv].size+'）'; }
+function rkDraw(){
+  rkHead(); var b=$('rkbody'), o=rget(); b.textContent=''; if (!rkData) return;
+  if (rkLv<0){
+    PUZ.forEach(function(p,k){ var l=rkData[k], f=l[0], x=el('button','rkl'), c=el('span'), me=o.on?place(l,o.on):0, r=recOf(o,k);
+      x.appendChild(el('b','',p.name)); if (f){ c.appendChild(el('span','rknm',f.n)); c.appendChild(el('span','rktm',xtra(f.d))); } else c.appendChild(el('span','rktm','まだ だれもいないよ'));
+      x.appendChild(c); x.appendChild(el('span','rkme', me?'自分 '+me+'位':o.on&&r.s?'自分 '+(r.r>10?r.r+'位':'10位より下'):'')); x.addEventListener('click', function(){ rkLv=k; $('rk').scrollTop=0; rkDraw(); rkFoot(); }); b.appendChild(x); });
+    return;
+  }
+  var l=rkData[rkLv]; if (!l.length) b.appendChild(el('div','rkmsg','まだ だれもいないよ。いちばん乗りを ねらおう'));
+  l.slice(0,10).forEach(function(q,i){ var x=el('div','rkr'+(o.on && q.n===o.on?' me':'')), t=el('span','rkt2',fmtJ(q.d.t)); x.appendChild(el('b','',(i+1)+'位')); x.appendChild(el('span','rknm',q.n)); if (q.d.h) t.appendChild(el('span','rktm','ヒント'+q.d.h+'回')); x.appendChild(t); b.appendChild(x); });
+}
+function rkFoot(){
+  var f=$('rkft'), o=rget(); f.textContent='';
+  if (rkLv>=0){ var k=rkLv, r=recOf(o,k), d=dec(r.b); if (d){ f.appendChild(el('p','','自分の いちばん：'+xtra(d)+(o.on && r.s>=r.b ? '（のせてあるよ'+(r.r?'。その時 '+r.r+'位':'')+'）' : o.q.some(function(e){ return e.k===k; }) ? '（まだ 送れていないよ。電波のある所で 送るね）' : '（まだ のせていないよ）')));
+      if (PUB && !(o.on && r.s>=r.b)) f.appendChild(btn('🏆 順位表にのせる','',function(){ var go=function(){ sendMine(k); rkLoad(true); }; if (rget().on) go(); else nmOpen(go); })); } }
+  if (!PUB){ f.appendChild(el('p','','公開のページで遊ぶと、のせられるよ')); return; }
+  if (o.on){ f.appendChild(el('p','','のせている名前：'+o.on)); f.appendChild(btn('名前を変える','',function(){ nmOpen(function(){ rkLoad(true); }); })); f.appendChild(btn('のせるのをやめる','',function(){ var p=rget(); p.on=''; p.q=[]; rset(p); rkDraw(); rkFoot(); })); f.appendChild(el('p','','名前を変えても、やめても、前の名前の記録は 順位表に残るよ。')); }
+  else { f.appendChild(el('p','', o.last ? 'いまは のせていないよ。前の名前の記録は 順位表に残っているよ。' : 'まだ 何も のせていないよ。レベルをクリアした時に「順位表にのせる」を押すと、のせられるよ。')); if (o.last) f.appendChild(btn('また のせる','',function(){ nmOpen(function(){ rkLoad(true); }); })); }
+}
+$('trank').addEventListener('click', function(){ musicStart(); blip(660,0.1); rkOpen(); });
+$('rkback').addEventListener('click', function(){ if (rkLv>=0){ rkLv=-1; $('rk').scrollTop=0; if (rkData) rkDraw(); else rkLoad(true); rkFoot(); } else rkClose(); });
+$('rkre').addEventListener('click', function(){ rkLoad(true); });
 
 // ===== 時間 =====
 function stopTimer(){ if(timer){ clearInterval(timer); timer=null; } }
@@ -678,7 +897,8 @@ function start(k){
 var c0=0; try{ c0=+localStorage.getItem(KEY+'cur')||0; }catch(e){}
 cur=(c0>=0 && c0<PUZ.length)?c0:0; (function(){ var s0=peek(PUZ[cur]); use(PUZ[cur], s0?varOf(PUZ[cur],s0.r):0); st=s0||fresh(PUZ[cur]); })(); build(); draw();
 titleDraw();
-window.__nk={PUZ:PUZ, AU:AU, state:function(){return st;}, cur:function(){return cur;}, start:start, load:load, step:step, pick:pick, use:use, ordGet:ordGet, COL:COL, CNAME:CNAME, LV:LV, makeUnits:makeUnits, attacks:attacks, peek:peek, going:going, cleared:cleared, best:best, isOpen:isOpen, showTitle:showTitle, KEY:KEY};
+if (rget().on && rget().q.length) flush();          // 前に 送れなかった物
+window.__nk={enc:enc, dec:dec, rget:rget, PUZ:PUZ, AU:AU, state:function(){return st;}, cur:function(){return cur;}, start:start, load:load, step:step, pick:pick, use:use, ordGet:ordGet, COL:COL, CNAME:CNAME, LV:LV, makeUnits:makeUnits, attacks:attacks, peek:peek, going:going, cleared:cleared, best:best, isOpen:isOpen, showTitle:showTitle, KEY:KEY};
 })();
 </script>
 </body>
