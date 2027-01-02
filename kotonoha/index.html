@@ -102,7 +102,7 @@ const KLS = {
 
 // ---- 00_core.js ----
 // ===== ことのはクロニクル：土台 =====
-const VERSION = 'v21', LW = 320, LH = 240, S = 3, TILE = 16;
+const VERSION = 'v22', LW = 320, LH = 240, S = 3, TILE = 16;
 const SAVE_KEY = 'kotonoha_chronicle_save_v3', OLD_SAVE_KEY = 'kotonoha_chronicle_save', OPT_KEY = 'kotonoha_chronicle_opt';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 cv.width = LW * S; cv.height = LH * S; ctx.imageSmoothingEnabled = false;
@@ -170,8 +170,8 @@ addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) Input.up(k); }
 addEventListener('blur', () => Input.reset());
 
 // ---- 設定と記録 ----
-const OPT = { time: 2, sound: true, mode: '4', lis: 'v' };          // lis＝ききとるの 出し方（'v'＝声で 聞く・'t'＝字で 出す）          // mode＝たたかいの はじめの えらび（'4'＝4つから・'2'＝2たく・'i'＝しかける）
-(function () { try { const j = JSON.parse(KLS.getItem(OPT_KEY)); if (j && typeof j === 'object') { if (j.time === 2 || j.time === 4) OPT.time = j.time; OPT.sound = j.sound !== false; OPT.lis = j.lis === 't' ? 't' : 'v'; OPT.mode = j.mode === '2' || j.mode === 'i' || j.mode === 'l' ? j.mode : j.mode === '4' ? '4' : j.mode2 ? 'i' : '4'; } } catch (e) { } })();
+const OPT = { time: 2, sound: true, mode: '4', lis: 'v', enc: 'n' };          // enc＝v22：まものの 出る 回数（'s'＝少なめ・'n'＝ふつう・'t'＝多め）          // lis＝ききとるの 出し方（'v'＝声で 聞く・'t'＝字で 出す）          // mode＝たたかいの はじめの えらび（'4'＝4つから・'2'＝2たく・'i'＝しかける）
+(function () { try { const j = JSON.parse(KLS.getItem(OPT_KEY)); if (j && typeof j === 'object') { if (j.time === 2 || j.time === 4) OPT.time = j.time; OPT.sound = j.sound !== false; OPT.lis = j.lis === 't' ? 't' : 'v'; OPT.enc = j.enc === 's' || j.enc === 't' ? j.enc : 'n'; OPT.mode = j.mode === '2' || j.mode === 'i' || j.mode === 'l' ? j.mode : j.mode === '4' ? '4' : j.mode2 ? 'i' : '4'; } } catch (e) { } })();
 function saveOpt() { try { KLS.setItem(OPT_KEY, JSON.stringify(OPT)); } catch (e) { } }
 
 // 仲間の元の強さ。使った技が育つ（▲→力・▶→技・▼→体力・◀→心）
@@ -6996,6 +6996,9 @@ const Pick = {
 const ENC = { rest: 4, road: 1 / 45, plain: 1.3 / 15, cave: 1 / 15, mount: 1 / 21, forest: 1 / 13.5, grey: 1 / 12, no: 1 / 18, tani: 1 / 15, tou: 1 / 18, shoko: 1 / 14, elite: 0.2, eliteSolo: 0.1, eliteHp: 1.3, eliteAtk: 1.15, eliteGold: 1.6,
   // v12 ⑪ ふいうち：「気づいていない」（20%）に ならなかった 出会いの うち、この 割合で 起きる。こちらが 強いほど 起きにくい（× 1/強さの比。ambLo〜ambHi 倍）。なかまが 1人の間は ambushSolo。2回 続けては 起きない
   ambush: { road: 0.1, plain: 0.06, cave: 0.2, mount: 0.2, forest: 0.28, grey: 0.3, no: 0.15, tani: 0.2, tou: 0.2, shoko: 0.25 }, ambushSolo: 0, ambLo: 0.5, ambHi: 1.5 };
+// v22：「せってい」の「まものの 出る 回数」。mul＝出会う 回数が「ふつう」の 何倍か。休みの rest 歩も 入れた 平均の 歩数（rest＋1/割合）を 1/mul 倍に するので、どの 場所でも 同じ 倍に なる。「ふつう」は 割合を そのまま 使う（上の ENC と 1つも ちがわない）
+const ENC_OPT = { s: { say: '少なめ 約3分の2', mul: 2 / 3 }, n: { say: 'ふつう', mul: 1 }, t: { say: '多め 約1.4倍', mul: 1.4 } }, ENC_ORDER = ['s', 'n', 't'];
+const encRate = r => OPT.enc === 'n' ? r : 1 / ((ENC.rest + 1 / r) / ENC_OPT[OPT.enc].mul - ENC.rest);
 const Field = {
   map: null, mv: null, trail: [], sinceEnc: 0, banner: 0, flash: 0, pend: null, walkT: 0, prev: null, lock: false, nap: null, hd: null,
   // 細かい絵（v06）：地図1枚を 先に 描いて ためる。ためるのは 今いる 地図だけ（地図か ch1 が 変わったら 描き直す）
@@ -7054,7 +7057,7 @@ const Field = {
     if (this.map.onStep && this.map.onStep(G.x, G.y)) return;
     if (!this.map.zone) return;
     const c = this.tileAt(G.x, G.y); this.sinceEnc++;
-    let z = this.map.zone(G.x, G.y); const rate = c === '=' ? ENC.road : ENC[z] || ENC.plain;
+    let z = this.map.zone(G.x, G.y); const rate = encRate(c === '=' ? ENC.road : ENC[z] || ENC.plain);
     if (this.sinceEnc > ENC.rest && rnd() < rate) { this.sinceEnc = 0; if (z === 'grey' && G.flags.ch1) z = 'forest'; const ids = pickGroup(z), sur = rnd() < BT.surpriseRate, el = rnd() < (G.party.length < 2 ? ENC.eliteSolo : ENC.elite) ? Math.floor(rnd() * ids.length) : -1, amb = !sur && !this.lastAmb && rnd() < this.ambushRate(ids, el, c === '=' ? 'road' : z); this.lastAmb = amb; this.encounter(ids, { zone: z, surprise: sur, elite: el, ambush: amb }); }       // ときどき、まものが まだ こちらに 気づいていない
   },
   update(dt) {
@@ -8134,8 +8137,8 @@ const Menu = {
         else if (k === 'cancel') { Say.stop(); this.view = null; }
       }
       else if (this.view === 'opt') {
-        if (k === 'up') this.page = (this.page + 3) % 4; else if (k === 'down') this.page = (this.page + 1) % 4; else if (k === 'cancel') this.view = null;
-        else if (k === 'ok' || k === 'left' || k === 'right') { if (this.page === 0) OPT.time = OPT.time === 2 ? 4 : 2; else if (this.page === 1) Snd.toggle(); else if (this.page === 2) OPT.mode = OPT.mode === '4' ? '2' : OPT.mode === '2' ? 'i' : OPT.mode === 'i' ? 'l' : '4'; else OPT.lis = OPT.lis === 't' ? 'v' : 't'; saveOpt(); Snd.se('ok'); }
+        if (k === 'up') this.page = (this.page + 4) % 5; else if (k === 'down') this.page = (this.page + 1) % 5; else if (k === 'cancel') this.view = null;
+        else if (k === 'ok' || k === 'left' || k === 'right') { if (this.page === 0) OPT.time = OPT.time === 2 ? 4 : 2; else if (this.page === 1) Snd.toggle(); else if (this.page === 2) OPT.mode = OPT.mode === '4' ? '2' : OPT.mode === '2' ? 'i' : OPT.mode === 'i' ? 'l' : '4'; else if (this.page === 3) OPT.lis = OPT.lis === 't' ? 'v' : 't'; else OPT.enc = ENC_ORDER[(ENC_ORDER.indexOf(OPT.enc) + (k === 'left' ? 2 : 1)) % 3]; saveOpt(); Snd.se('ok'); }
       }
       else if (this.view === 'last') {
         const L = Battle.last;
@@ -8196,12 +8199,12 @@ const Menu = {
         T(tc ? '決定＝🔊発音　左上「ABC順」＝ならび　●おさらい ○まち ★そつぎょう' : 'Enter / Space 🔊発音・Esc もどる　●おさらい ○まち ★そつぎょう', 160, 222, { size: 7, align: 'center', color: '#b8c4f0', shadow: false }); } return;
     }
     if (this.view === 'opt') {
-      WIN(8, 8, 304, 192); T('せってい', 18, 16, { size: 10, color: '#ffe9a0' });
-      T('単語の えらび方：CEFR-J Wordlist Version 1.5', 160, 124, { size: 8, align: 'center', color: '#cfe0ff' }); T('（東京外国語大学 投野由紀夫研究室）', 160, 135, { size: 8, align: 'center', color: '#cfe0ff' });
-      T('「準2」＝準2級くらい・「2級」＝2級くらい の めやす', 160, 149, { size: 7, align: 'center', color: '#b8c4f0' }); T('日本語の 答えは 自分たちで 書いた', 160, 159, { size: 7, align: 'center', color: '#b8c4f0' });
-      T('The CEFR-J Wordlist Version 1.5.', 160, 172, { size: 7, align: 'center', color: '#a8b4dc', shadow: false }); T('Compiled by Yukio Tono, Tokyo University of Foreign Studies.', 160, 182, { size: 7, align: 'center', color: '#a8b4dc', shadow: false });
-      [['こたえる 時間', (OPT.time * BT.timeMin).toFixed(1) + '秒' + (OPT.time === 4 ? '（ゆっくり）' : '') + '〜'], ['音', OPT.sound ? 'あり' : 'なし'], ['たたかいの はじめの えらび', MODE_NAME[OPT.mode]], ['ききとるの 質問', OPT.lis === 't' ? '字で 出す' : !OPT.sound ? '声（音が なしの間は 字）' : '声で 聞く']].forEach((a, i) => { T((i === this.page ? '▶ ' : '　 ') + a[0], 16, 32 + i * 17, { size: 11, color: i === this.page ? '#ffe066' : '#fff' }); T(a[1], 304, 32 + i * 17, { size: a[1].length > 9 ? 9 : 11, align: 'right', color: '#cfe0ff' }); });
-      T('時間は 1問ごとに かわる（' + (OPT.time * BT.timeMin).toFixed(1) + '〜' + (OPT.time * BT.timeMax).toFixed(1) + '秒）', 160, 106, { size: 8, align: 'center', color: '#b8c4f0' });
+      WIN(8, 8, 304, 209); T('せってい', 18, 16, { size: 10, color: '#ffe9a0' });
+      T('単語の えらび方：CEFR-J Wordlist Version 1.5', 160, 141, { size: 8, align: 'center', color: '#cfe0ff' }); T('（東京外国語大学 投野由紀夫研究室）', 160, 152, { size: 8, align: 'center', color: '#cfe0ff' });
+      T('「準2」＝準2級くらい・「2級」＝2級くらい の めやす', 160, 166, { size: 7, align: 'center', color: '#b8c4f0' }); T('日本語の 答えは 自分たちで 書いた', 160, 176, { size: 7, align: 'center', color: '#b8c4f0' });
+      T('The CEFR-J Wordlist Version 1.5.', 160, 189, { size: 7, align: 'center', color: '#a8b4dc', shadow: false }); T('Compiled by Yukio Tono, Tokyo University of Foreign Studies.', 160, 199, { size: 7, align: 'center', color: '#a8b4dc', shadow: false });
+      [['こたえる 時間', (OPT.time * BT.timeMin).toFixed(1) + '秒' + (OPT.time === 4 ? '（ゆっくり）' : '') + '〜'], ['音', OPT.sound ? 'あり' : 'なし'], ['たたかいの はじめの えらび', MODE_NAME[OPT.mode]], ['ききとるの 質問', OPT.lis === 't' ? '字で 出す' : !OPT.sound ? '声（音が なしの間は 字）' : '声で 聞く'], ['まものの 出る 回数', ENC_OPT[OPT.enc].say]].forEach((a, i) => { T((i === this.page ? '▶ ' : '　 ') + a[0], 16, 32 + i * 17, { size: 11, color: i === this.page ? '#ffe066' : '#fff' }); T(a[1], 304, 32 + i * 17, { size: a[1].length > 9 ? 9 : 11, align: 'right', color: '#cfe0ff' }); });
+      T('時間は 1問ごとに かわる（' + (OPT.time * BT.timeMin).toFixed(1) + '〜' + (OPT.time * BT.timeMax).toFixed(1) + '秒）', 160, 123, { size: 8, align: 'center', color: '#b8c4f0' });
       return;
     }
     if (this.view === 'last') { if (!Battle.last) { WIN(50, 96, 220, 40); T('まだ たたかって いない。', 160, 110, { size: 11, align: 'center' }); } else this.withLast(() => Battle.drawMiss()); return; }
